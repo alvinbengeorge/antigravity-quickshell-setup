@@ -948,12 +948,56 @@ function evaluateWebJump(raw, context) {
     return null;
 }
 
+// ── 5E. SYSTEM UPTIME INSPECTOR ──────────────────────────────────────────
+function evaluateUptime(raw, context) {
+    const q = raw.trim();
+    if (!/^(@?uptime|up\s*time|system\s*uptime)$/i.test(q)) {
+        return null;
+    }
+
+    const stats = context ? context.systemStats : null;
+    const uptimeFull = (stats && stats.uptimeFull) ? stats.uptimeFull : "";
+    const uptimeShort = (stats && stats.uptimeStr) ? stats.uptimeStr : "";
+    const uptimeSecs = (stats && stats.uptimeSecs) ? stats.uptimeSecs : 0;
+
+    let bootStr = "Continuous system uptime since boot";
+    if (uptimeSecs > 0) {
+        const bootDate = new Date(Date.now() - (uptimeSecs * 1000));
+        const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const dayName = days[bootDate.getDay()];
+        const monthName = months[bootDate.getMonth()];
+        const dayNum = bootDate.getDate();
+        let hours = bootDate.getHours();
+        const ampm = hours >= 12 ? "PM" : "AM";
+        hours = hours % 12 || 12;
+        const mins = String(bootDate.getMinutes()).padStart(2, '0');
+        bootStr = "Booted: " + dayName + " " + monthName + " " + dayNum + ", " + hours + ":" + mins + " " + ampm;
+    }
+
+    const displayResult = uptimeFull || uptimeShort || "Calculating uptime...";
+
+    return {
+        mode: "uptime",
+        icon: "⏱",
+        lucide: "clock",
+        title: "SYSTEM UPTIME",
+        expression: bootStr,
+        result: displayResult,
+        copyValue: displayResult
+    };
+}
+
 // ── 6. MASTER INSPECTOR DISPATCHER ─────────────────────────────────────────
 
 function inspect(query, context) {
     if (!query) return null;
     const q = query.trim();
     if (q.length === 0) return null;
+
+    // 0A. System Uptime check
+    const uptimeRes = evaluateUptime(q, context);
+    if (uptimeRes) return uptimeRes;
 
     // 0. Smart Web Jump (@gh, @jira, @web)
     const webJump = evaluateWebJump(q, context);

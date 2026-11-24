@@ -49,7 +49,7 @@ PanelWindow {
             ShellState.omnibarInitialQuery = "";
             omniInput.text = initQuery;
             parsedPlan = null;
-            spotlightResult = initQuery ? Spotlight.inspect(initQuery, { jiraService: JiraService, githubService: GithubService }) : null;
+            spotlightResult = initQuery ? Spotlight.inspect(initQuery, { jiraService: JiraService, githubService: GithubService, systemStats: SystemStats }) : null;
             matchedApps = (!spotlightResult && initQuery) ? AppService.search(initQuery) : [];
             selectedAppIndex = 0;
             matchedFiles = [];
@@ -86,7 +86,7 @@ PanelWindow {
         target: JiraService
         function onIssueFetched() {
             if (omnibarWindow.visible && omniInput.text.trim().length > 0) {
-                omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService });
+                omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService, systemStats: SystemStats });
             }
         }
     }
@@ -95,7 +95,16 @@ PanelWindow {
         target: GithubService
         function onPrFetched() {
             if (omnibarWindow.visible && omniInput.text.trim().length > 0) {
-                omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService });
+                omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService, systemStats: SystemStats });
+            }
+        }
+    }
+
+    Connections {
+        target: SystemStats
+        function onUptimeStrChanged() {
+            if (omnibarWindow.visible && /^(@?uptime|up\s*time|system\s*uptime)$/i.test(omniInput.text.trim())) {
+                omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService, systemStats: SystemStats });
             }
         }
     }
@@ -473,7 +482,7 @@ PanelWindow {
                                 return;
                             }
                             omnibarWindow.matchedFiles = [];
-                            omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService });
+                            omnibarWindow.spotlightResult = Spotlight.inspect(omniInput.text, { jiraService: JiraService, githubService: GithubService, systemStats: SystemStats });
                             if (!omnibarWindow.spotlightResult) {
                                 const q = omniInput.text.trim();
                                 if (q.length > 0) {
@@ -682,7 +691,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 8
-                visible: omnibarWindow.spotlightResult !== null && (omnibarWindow.spotlightResult.mode === "math" || omnibarWindow.spotlightResult.mode === "conversion" || omnibarWindow.spotlightResult.mode === "time" || omnibarWindow.spotlightResult.mode === "webjump" || omnibarWindow.spotlightResult.mode === "jira" || omnibarWindow.spotlightResult.mode === "github" || omnibarWindow.spotlightResult.mode === "action")
+                visible: omnibarWindow.spotlightResult !== null && (omnibarWindow.spotlightResult.mode === "math" || omnibarWindow.spotlightResult.mode === "conversion" || omnibarWindow.spotlightResult.mode === "time" || omnibarWindow.spotlightResult.mode === "webjump" || omnibarWindow.spotlightResult.mode === "jira" || omnibarWindow.spotlightResult.mode === "github" || omnibarWindow.spotlightResult.mode === "action" || omnibarWindow.spotlightResult.mode === "uptime")
 
                 Rectangle {
                     Layout.fillWidth: true
@@ -1132,6 +1141,7 @@ PanelWindow {
                                 const sr = omnibarWindow.spotlightResult;
                                 if (!sr) return 22;
                                 if (sr.mode === "webjump") return 13;
+                                if (sr.mode === "uptime") return 15;
                                 if (sr.result && sr.result.length > 14) return 18;
                                 return 24;
                             }
@@ -1139,7 +1149,7 @@ PanelWindow {
                             color: (omnibarWindow.spotlightResult && omnibarWindow.spotlightResult.url) ? Theme.accentSky : Theme.accentEmerald
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
-                            Layout.maximumWidth: (omnibarWindow.spotlightResult && omnibarWindow.spotlightResult.mode === "webjump") ? 280 : 230
+                            Layout.maximumWidth: (omnibarWindow.spotlightResult && (omnibarWindow.spotlightResult.mode === "webjump" || omnibarWindow.spotlightResult.mode === "uptime")) ? 320 : 230
                             horizontalAlignment: Text.AlignRight
                         }
 

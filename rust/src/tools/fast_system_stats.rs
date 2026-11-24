@@ -27,6 +27,9 @@ struct SystemStats {
     swap: u32,
     down: String,
     up: String,
+    uptime_secs: u64,
+    uptime: String,
+    uptime_full: String,
 }
 
 fn current_time_secs() -> f64 {
@@ -183,6 +186,46 @@ fn compute_net(prev: Option<&NetPrev>, now: f64) -> (String, String, NetPrev) {
     )
 }
 
+// 4. System Uptime from /proc/uptime
+fn compute_uptime() -> (u64, String, String) {
+    let mut total_secs = 0u64;
+    if let Ok(content) = fs::read_to_string("/proc/uptime") {
+        if let Some(first) = content.split_whitespace().next() {
+            if let Ok(val) = first.parse::<f64>() {
+                total_secs = val.round() as u64;
+            }
+        }
+    }
+
+    let days = total_secs / 86400;
+    let hours = (total_secs % 86400) / 3600;
+    let mins = (total_secs % 3600) / 60;
+
+    let short = if days > 0 {
+        format!("{}d {}h {}m", days, hours, mins)
+    } else if hours > 0 {
+        format!("{}h {}m", hours, mins)
+    } else {
+        format!("{}m", mins)
+    };
+
+    let mut parts = Vec::new();
+    if days > 0 {
+        parts.push(format!("{} day{}", days, if days == 1 { "" } else { "s" }));
+    }
+    if hours > 0 {
+        parts.push(format!("{} hour{}", hours, if hours == 1 { "" } else { "s" }));
+    }
+    parts.push(format!("{} min{}", mins, if mins == 1 { "" } else { "s" }));
+    let full = if parts.is_empty() {
+        "less than a minute".to_string()
+    } else {
+        parts.join(", ")
+    };
+
+    (total_secs, short, full)
+}
+
 fn run_oneshot() {
     let prev_cpu = fs::read_to_string(CPU_PREV_FILE)
         .ok()
@@ -205,12 +248,17 @@ fn run_oneshot() {
         let _ = fs::write(NET_PREV_FILE, json);
     }
 
+    let (uptime_secs, uptime, uptime_full) = compute_uptime();
+
     let stats = SystemStats {
         cpu: cpu_pct,
         mem: mem_pct,
         swap: swap_pct,
         down,
         up,
+        uptime_secs,
+        uptime,
+        uptime_full,
     };
 
     if let Ok(json) = serde_json::to_string(&stats) {
@@ -242,12 +290,17 @@ fn run_stream(interval_ms: u64) {
         let (down, up, new_net) = compute_net(prev_net.as_ref(), t);
         prev_net = Some(new_net);
 
+        let (uptime_secs, uptime, uptime_full) = compute_uptime();
+
         let stats = SystemStats {
             cpu: cpu_pct,
             mem: mem_pct,
             swap: swap_pct,
             down,
             up,
+            uptime_secs,
+            uptime,
+            uptime_full,
         };
 
         if let Ok(json) = serde_json::to_string(&stats) {

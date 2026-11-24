@@ -11,6 +11,9 @@ Singleton {
     property int swapPercent: 0
     property string netDown: "0B"
     property string netUp: "0B"
+    property int uptimeSecs: 0
+    property string uptimeStr: ""
+    property string uptimeFull: ""
 
     readonly property string rustBinary: Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/fast_system_stats"
 
@@ -30,6 +33,9 @@ Singleton {
                         root.swapPercent = data.swap ?? 0;
                         root.netDown = data.down ?? "0B";
                         root.netUp = data.up ?? "0B";
+                        root.uptimeSecs = data.uptime_secs ?? 0;
+                        root.uptimeStr = data.uptime ?? "";
+                        root.uptimeFull = data.uptime_full ?? "";
                     }
                 } catch (e) {
                     console.log("SystemStats parse error:", e);

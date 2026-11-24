@@ -422,13 +422,15 @@ PanelWindow {
                 }
             }
 
-            // Date & Weekday Display
+            // Date & Weekday Display + Uptime Pill
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 3
 
                 Text {
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
                     text: Qt.formatDate(root.now, "dddd").toUpperCase()
                     font.family: Theme.fontMono
                     font.pixelSize: 12
@@ -437,11 +439,46 @@ PanelWindow {
                 }
 
                 Text {
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
                     text: Qt.formatDate(root.now, "MMMM d, yyyy")
                     font.family: Theme.fontFamily
                     font.pixelSize: 14
                     color: Theme.textSecondary
+                }
+
+                // Uptime Pill
+                Rectangle {
+                    visible: SystemStats.uptimeStr.length > 0
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 4
+                    height: 22
+                    implicitWidth: uptimeRow.implicitWidth + 16
+                    radius: 11
+                    color: Theme.bgPill
+                    border.color: Theme.borderDim
+                    border.width: 1
+
+                    RowLayout {
+                        id: uptimeRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Rectangle {
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.accentEmerald
+                        }
+
+                        Text {
+                            text: "UPTIME  " + SystemStats.uptimeStr
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.textSecondary
+                        }
+                    }
                 }
             }
 
