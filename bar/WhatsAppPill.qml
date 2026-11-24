@@ -38,8 +38,9 @@ Rectangle {
             color: {
                 if (WhatsAppService.status === "ready") return "#25D366";
                 if (WhatsAppService.status === "qr_ready") return Theme.accentCyan;
-                if (WhatsAppService.status === "disconnected") return Theme.accentAmber;
-                if (WhatsAppService.status === "offline") return Theme.accentRose;
+                if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Theme.accentSky;
+                if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Theme.accentAmber;
+                if (WhatsAppService.status === "offline" || WhatsAppService.status === "failed" || WhatsAppService.status === "error") return Theme.accentRose;
                 return Theme.textMuted;
             }
         }
@@ -52,8 +53,8 @@ Rectangle {
             color: {
                 if (WhatsAppService.status === "ready") return "#25D366";
                 if (WhatsAppService.status === "qr_ready") return Theme.accentCyan;
-                if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "loading") return Theme.accentSky;
-                if (WhatsAppService.status === "disconnected") return Theme.accentAmber;
+                if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Theme.accentSky;
+                if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Theme.accentAmber;
                 return Theme.accentRose;
             }
         }
@@ -65,9 +66,10 @@ Rectangle {
                     return WhatsAppService.unreadCount > 0 ? (WhatsAppService.unreadCount + " new") : "WA";
                 }
                 if (WhatsAppService.status === "qr_ready") return "QR";
-                if (WhatsAppService.status === "reconnecting") return "CONN...";
-                if (WhatsAppService.status === "disconnected") return "OFF";
-                if (WhatsAppService.status === "offline") return "DOWN";
+                if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return "CONN...";
+                if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return "OFF";
+                if (WhatsAppService.status === "failed") return "FAIL";
+                if (WhatsAppService.status === "offline" || WhatsAppService.status === "error") return "DOWN";
                 return "...";
             }
             font.family: Theme.fontMono
@@ -78,8 +80,9 @@ Rectangle {
                     return WhatsAppService.unreadCount > 0 ? "#25D366" : Theme.textPrimary;
                 }
                 if (WhatsAppService.status === "qr_ready") return Theme.accentCyan;
-                if (WhatsAppService.status === "disconnected") return Theme.accentAmber;
-                if (WhatsAppService.status === "offline") return Theme.accentRose;
+                if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Theme.accentSky;
+                if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Theme.accentAmber;
+                if (WhatsAppService.status === "offline" || WhatsAppService.status === "failed" || WhatsAppService.status === "error") return Theme.accentRose;
                 return Theme.textMuted;
             }
         }

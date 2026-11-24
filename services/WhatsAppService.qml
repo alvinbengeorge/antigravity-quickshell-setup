@@ -77,9 +77,9 @@ Singleton {
     Timer {
         id: pollTimer
         interval: {
-            if (root.status === "reconnecting" || root.status === "loading") return 4000;
+            if (root.status === "reconnecting" || root.status === "initializing" || root.status === "starting" || root.status === "loading") return 4000;
             if (root.status === "qr_ready") return 6000;
-            if (root.status === "offline" || root.status === "disconnected") return 60000;
+            if (root.status === "offline" || root.status === "disconnected" || root.status === "failed" || root.status === "stopped") return 60000;
             return 30000; // Normal idle poll
         }
         running: true
