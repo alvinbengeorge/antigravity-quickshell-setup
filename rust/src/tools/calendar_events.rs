@@ -2,10 +2,11 @@
 //! Fetches and parses iCalendar (.ics) feeds with multi-calendar support,
 //! Google Meet / Zoom link extraction, offline cache, and zero CPU overhead.
 
-use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -170,9 +171,430 @@ fn unescape_ics_text(s: &str) -> String {
         .to_string()
 }
 
+#[derive(Debug, Clone)]
+struct RawVEvent {
+    uid: String,
+    summary: String,
+    description: String,
+    location: String,
+    start_dt: DateTime<Local>,
+    end_dt: DateTime<Local>,
+    is_all_day: bool,
+    rrule: Option<String>,
+    exdates: Vec<DateTime<Local>>,
+    recurrence_id: Option<DateTime<Local>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Freq {
+    Daily,
+    Weekly,
+    Monthly,
+    Yearly,
+}
+
+#[derive(Debug, Clone)]
+struct RRule {
+    freq: Freq,
+    interval: i64,
+    count: Option<usize>,
+    until: Option<DateTime<Local>>,
+    byday: Vec<(Option<i32>, Weekday)>,
+    bymonthday: Vec<i32>,
+    bymonth: Vec<u32>,
+    wkst: Weekday,
+}
+
+fn parse_weekday(s: &str) -> Option<Weekday> {
+    match s {
+        "MO" => Some(Weekday::Mon),
+        "TU" => Some(Weekday::Tue),
+        "WE" => Some(Weekday::Wed),
+        "TH" => Some(Weekday::Thu),
+        "FR" => Some(Weekday::Fri),
+        "SA" => Some(Weekday::Sat),
+        "SU" => Some(Weekday::Sun),
+        _ => None,
+    }
+}
+
+fn parse_byday_token(tok: &str) -> Option<(Option<i32>, Weekday)> {
+    let t = tok.trim();
+    if t.len() < 2 {
+        return None;
+    }
+    let (num_part, day_part) = t.split_at(t.len() - 2);
+    let wd = parse_weekday(day_part)?;
+    let nth = if num_part.is_empty() {
+        None
+    } else {
+        num_part.parse::<i32>().ok()
+    };
+    Some((nth, wd))
+}
+
+fn parse_rrule(raw: &str, now: &DateTime<Local>) -> Option<RRule> {
+    let mut freq: Option<Freq> = None;
+    let mut interval: i64 = 1;
+    let mut count: Option<usize> = None;
+    let mut until: Option<DateTime<Local>> = None;
+    let mut byday: Vec<(Option<i32>, Weekday)> = Vec::new();
+    let mut bymonthday: Vec<i32> = Vec::new();
+    let mut bymonth: Vec<u32> = Vec::new();
+    let mut wkst: Weekday = Weekday::Mon;
+
+    for part in raw.split(';') {
+        if let Some((k, v)) = part.split_once('=') {
+            let key = k.trim().to_uppercase();
+            let val = v.trim();
+            match key.as_str() {
+                "FREQ" => {
+                    freq = match val.to_uppercase().as_str() {
+                        "DAILY" => Some(Freq::Daily),
+                        "WEEKLY" => Some(Freq::Weekly),
+                        "MONTHLY" => Some(Freq::Monthly),
+                        "YEARLY" => Some(Freq::Yearly),
+                        _ => None,
+                    };
+                }
+                "INTERVAL" => {
+                    if let Ok(i) = val.parse::<i64>() {
+                        if i >= 1 {
+                            interval = i;
+                        }
+                    }
+                }
+                "COUNT" => {
+                    count = val.parse::<usize>().ok();
+                }
+                "UNTIL" => {
+                    if let Some((mut dt, is_date_only)) = parse_ics_date(val, now) {
+                        if is_date_only {
+                            if let Some(end_of_day) = dt
+                                .date_naive()
+                                .and_hms_opt(23, 59, 59)
+                                .and_then(|ndt| Local.from_local_datetime(&ndt).single())
+                            {
+                                dt = end_of_day;
+                            }
+                        }
+                        until = Some(dt);
+                    }
+                }
+                "BYDAY" => {
+                    for tok in val.split(',') {
+                        if let Some(bd) = parse_byday_token(tok) {
+                            byday.push(bd);
+                        }
+                    }
+                }
+                "BYMONTHDAY" => {
+                    for tok in val.split(',') {
+                        if let Ok(d) = tok.trim().parse::<i32>() {
+                            bymonthday.push(d);
+                        }
+                    }
+                }
+                "BYMONTH" => {
+                    for tok in val.split(',') {
+                        if let Ok(m) = tok.trim().parse::<u32>() {
+                            if (1..=12).contains(&m) {
+                                bymonth.push(m);
+                            }
+                        }
+                    }
+                }
+                "WKST" => {
+                    if let Some(w) = parse_weekday(&val.to_uppercase()) {
+                        wkst = w;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    freq.map(|f| RRule {
+        freq: f,
+        interval,
+        count,
+        until,
+        byday,
+        bymonthday,
+        bymonth,
+        wkst,
+    })
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let next = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
+    };
+    next.and_then(|d| d.pred_opt()).map(|d| d.day()).unwrap_or(28)
+}
+
+fn make_local_dt(date: NaiveDate, time: NaiveTime, fallback: &DateTime<Local>) -> DateTime<Local> {
+    let naive = NaiveDateTime::new(date, time);
+    Local
+        .from_local_datetime(&naive)
+        .earliest()
+        .unwrap_or(*fallback)
+}
+
+fn is_excluded(
+    ev: &RawVEvent,
+    occ_start: &DateTime<Local>,
+    overridden: &HashSet<(String, i64)>,
+    overridden_dates: &HashSet<(String, NaiveDate)>,
+) -> bool {
+    let occ_ts = occ_start.timestamp();
+    let occ_date = occ_start.date_naive();
+
+    for ex in &ev.exdates {
+        if ev.is_all_day {
+            if ex.date_naive() == occ_date {
+                return true;
+            }
+        } else if (ex.timestamp() - occ_ts).abs() <= 1 {
+            return true;
+        }
+    }
+
+    if !ev.uid.is_empty() {
+        if ev.is_all_day {
+            if overridden_dates.contains(&(ev.uid.clone(), occ_date)) {
+                return true;
+            }
+        } else if overridden.contains(&(ev.uid.clone(), occ_ts)) {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn month_candidate_dates(
+    year: i32,
+    month: u32,
+    default_day: u32,
+    rrule: &RRule,
+) -> Vec<NaiveDate> {
+    let dim = days_in_month(year, month) as i32;
+    let mut dates = Vec::new();
+
+    if !rrule.bymonthday.is_empty() {
+        for &md in &rrule.bymonthday {
+            let target = if md > 0 { md } else { dim + 1 + md };
+            if target >= 1 && target <= dim {
+                if let Some(d) = NaiveDate::from_ymd_opt(year, month, target as u32) {
+                    dates.push(d);
+                }
+            }
+        }
+    } else if !rrule.byday.is_empty() {
+        for day in 1..=dim as u32 {
+            if let Some(d) = NaiveDate::from_ymd_opt(year, month, day) {
+                let wd = d.weekday();
+                for &(nth_opt, target_wd) in &rrule.byday {
+                    if wd == target_wd {
+                        match nth_opt {
+                            None => dates.push(d),
+                            Some(n) if n > 0 => {
+                                let occ = ((day as i32 - 1) / 7) + 1;
+                                if occ == n {
+                                    dates.push(d);
+                                }
+                            }
+                            Some(n) if n < 0 => {
+                                let rem = ((dim - day as i32) / 7) + 1;
+                                if rem == -n {
+                                    dates.push(d);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    } else if default_day as i32 <= dim {
+        if let Some(d) = NaiveDate::from_ymd_opt(year, month, default_day) {
+            dates.push(d);
+        }
+    }
+
+    dates.sort();
+    dates.dedup();
+    dates
+}
+
+fn expand_occurrences(
+    ev: &RawVEvent,
+    window_start: NaiveDate,
+    window_end: NaiveDate,
+    overridden: &HashSet<(String, i64)>,
+    overridden_dates: &HashSet<(String, NaiveDate)>,
+    now: &DateTime<Local>,
+) -> Vec<(DateTime<Local>, DateTime<Local>)> {
+    let duration = ev.end_dt.signed_duration_since(ev.start_dt);
+    let duration_days = duration.num_days().max(0);
+    // Catch multi-day occurrences that began before window_start and span into window_start
+    let search_start = window_start - chrono::Duration::days(duration_days);
+
+    let Some(rrule_str) = &ev.rrule else {
+        return vec![(ev.start_dt, ev.end_dt)];
+    };
+
+    let Some(rrule) = parse_rrule(rrule_str, now) else {
+        return vec![(ev.start_dt, ev.end_dt)];
+    };
+
+    let start_date = ev.start_dt.date_naive();
+    let start_time = ev.start_dt.time();
+    let mut results = Vec::new();
+    let mut generated_count: usize = 0;
+
+    // Emit helper; returns false if we hit COUNT or UNTIL or passed window_end
+    let mut process_candidate = |cand_date: NaiveDate| -> bool {
+        if cand_date < start_date {
+            return true;
+        }
+        let occ_start = make_local_dt(cand_date, start_time, now);
+        if let Some(until) = rrule.until {
+            if occ_start > until {
+                return false;
+            }
+        }
+        generated_count += 1;
+        if let Some(max_c) = rrule.count {
+            if generated_count > max_c {
+                return false;
+            }
+        }
+        if cand_date > window_end {
+            return false;
+        }
+        if cand_date >= search_start && !is_excluded(ev, &occ_start, overridden, overridden_dates) {
+            let occ_end = occ_start + duration;
+            results.push((occ_start, occ_end));
+        }
+        true
+    };
+
+    match rrule.freq {
+        Freq::Daily => {
+            let mut k = 0i64;
+            if rrule.count.is_none() && search_start > start_date {
+                let diff = (search_start - start_date).num_days();
+                k = (diff / rrule.interval).max(0);
+            }
+            loop {
+                let cand = start_date + chrono::Duration::days(k * rrule.interval);
+                if !process_candidate(cand) {
+                    break;
+                }
+                k += 1;
+            }
+        }
+        Freq::Weekly => {
+            let wkst_num = rrule.wkst.num_days_from_sunday() as i64;
+            let start_wd_num = start_date.weekday().num_days_from_sunday() as i64;
+            let offset_to_wkst = (start_wd_num - wkst_num).rem_euclid(7);
+            let first_week_start = start_date - chrono::Duration::days(offset_to_wkst);
+
+            let mut w = 0i64;
+            if rrule.count.is_none() && search_start > first_week_start {
+                let weeks_diff = (search_start - first_week_start).num_days() / 7;
+                w = (weeks_diff / rrule.interval).max(0);
+            }
+
+            'week_loop: loop {
+                let week_start = first_week_start + chrono::Duration::days(w * rrule.interval * 7);
+                if week_start > window_end {
+                    break;
+                }
+                for d_off in 0..7i64 {
+                    let cand = week_start + chrono::Duration::days(d_off);
+                    let matches_day = if rrule.byday.is_empty() {
+                        cand.weekday() == start_date.weekday()
+                    } else {
+                        rrule.byday.iter().any(|(_, wd)| *wd == cand.weekday())
+                    };
+                    if matches_day && !process_candidate(cand) {
+                        break 'week_loop;
+                    }
+                }
+                w += 1;
+            }
+        }
+        Freq::Monthly => {
+            let start_total_months = start_date.year() * 12 + (start_date.month() as i32 - 1);
+            let mut m = 0i64;
+            if rrule.count.is_none() && search_start > start_date {
+                let search_total_months =
+                    search_start.year() * 12 + (search_start.month() as i32 - 1);
+                let m_diff = (search_total_months - start_total_months) as i64;
+                m = (m_diff / rrule.interval).max(0);
+            }
+
+            'month_loop: loop {
+                let total_m = start_total_months + (m * rrule.interval) as i32;
+                let year = total_m.div_euclid(12);
+                let month = (total_m.rem_euclid(12) + 1) as u32;
+                if let Some(first_of_m) = NaiveDate::from_ymd_opt(year, month, 1) {
+                    if first_of_m > window_end {
+                        break;
+                    }
+                }
+                for cand in month_candidate_dates(year, month, start_date.day(), &rrule) {
+                    if !process_candidate(cand) {
+                        break 'month_loop;
+                    }
+                }
+                m += 1;
+            }
+        }
+        Freq::Yearly => {
+            let mut y = 0i64;
+            if rrule.count.is_none() && search_start.year() > start_date.year() {
+                let y_diff = (search_start.year() - start_date.year()) as i64;
+                y = (y_diff / rrule.interval).max(0);
+            }
+
+            'year_loop: loop {
+                let year = start_date.year() + (y * rrule.interval) as i32;
+                if let Some(jan1) = NaiveDate::from_ymd_opt(year, 1, 1) {
+                    if jan1 > window_end {
+                        break;
+                    }
+                }
+                let mut months = if rrule.bymonth.is_empty() {
+                    vec![start_date.month()]
+                } else {
+                    rrule.bymonth.clone()
+                };
+                months.sort();
+                months.dedup();
+                for month in months {
+                    for cand in month_candidate_dates(year, month, start_date.day(), &rrule) {
+                        if !process_candidate(cand) {
+                            break 'year_loop;
+                        }
+                    }
+                }
+                y += 1;
+            }
+        }
+    }
+
+    results
+}
+
 fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local>) -> Vec<EventItem> {
     let lines = unfold_ics_lines(raw_ics);
-    let mut events = Vec::new();
+    let mut raw_events: Vec<RawVEvent> = Vec::new();
     let mut in_event = false;
 
     let mut uid = String::new();
@@ -181,9 +603,9 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
     let mut location = String::new();
     let mut dtstart_str = String::new();
     let mut dtend_str = String::new();
-    let mut rrule = String::new();
-
-    let today_date = now.date_naive();
+    let mut rrule_opt: Option<String> = None;
+    let mut exdates: Vec<DateTime<Local>> = Vec::new();
+    let mut recurrence_id: Option<DateTime<Local>> = None;
 
     for line in lines {
         if line == "BEGIN:VEVENT" {
@@ -194,7 +616,9 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
             location.clear();
             dtstart_str.clear();
             dtend_str.clear();
-            rrule.clear();
+            rrule_opt = None;
+            exdates.clear();
+            recurrence_id = None;
             continue;
         }
 
@@ -205,7 +629,6 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
                 summary = "Untitled Event".to_string();
             }
 
-            // Extract pure date strings without parameters
             let clean_start = if let Some(idx) = dtstart_str.find(':') {
                 &dtstart_str[idx + 1..]
             } else {
@@ -229,67 +652,19 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
                     start_dt + chrono::Duration::hours(1)
                 };
 
-                let event_start_date = start_dt.date_naive();
-                let event_end_date = end_dt.date_naive();
-
-                // Event occurs today if its start date is today, or multi-day spanning today
-                let matches_today = (event_start_date == today_date)
-                    || (event_start_date < today_date && event_end_date >= today_date);
-
-                // Upcoming range (tomorrow to today + 7 days)
-                let max_upcoming = today_date + chrono::Duration::days(7);
-                let is_upcoming = event_start_date > today_date && event_start_date <= max_upcoming;
-
-                if matches_today || is_upcoming {
-                    let full_search_text = format!("{} {} {}", summary, description, location);
-                    let meet_url = extract_meeting_link(&full_search_text);
-
-                    let is_now = if is_all_day {
-                        matches_today
-                    } else {
-                        *now >= start_dt && *now < end_dt
-                    };
-
-                    let diff_mins = (start_dt.timestamp() - now.timestamp()) / 60;
-
-                    let time_str = if is_all_day {
-                        "All day".to_string()
-                    } else {
-                        format!(
-                            "{} - {}",
-                            start_dt.format("%I:%M %p").to_string().trim_start_matches('0'),
-                            end_dt.format("%I:%M %p").to_string().trim_start_matches('0')
-                        )
-                    };
-
-                    let date_str = if event_start_date == today_date {
-                        "Today".to_string()
-                    } else if event_start_date == today_date + chrono::Duration::days(1) {
-                        "Tomorrow".to_string()
-                    } else {
-                        start_dt.format("%A, %b %d").to_string()
-                    };
-
-                    events.push(EventItem {
-                        id: if uid.is_empty() { format!("evt_{}", start_dt.timestamp()) } else { uid.clone() },
-                        title: unescape_ics_text(&summary),
-                        description: unescape_ics_text(&description),
-                        location: unescape_ics_text(&location),
-                        calendar_name: cal.name.clone(),
-                        calendar_color: cal.color.clone().unwrap_or_else(|| "#f6c177".to_string()),
-                        is_all_day,
-                        is_now,
-                        is_today: matches_today,
-                        starts_in_mins: diff_mins,
-                        time_str,
-                        date_str,
-                        start_epoch: start_dt.timestamp(),
-                        end_epoch: end_dt.timestamp(),
-                        meet_url,
-                    });
-                }
+                raw_events.push(RawVEvent {
+                    uid: uid.clone(),
+                    summary: summary.clone(),
+                    description: description.clone(),
+                    location: location.clone(),
+                    start_dt,
+                    end_dt,
+                    is_all_day,
+                    rrule: rrule_opt.clone(),
+                    exdates: exdates.clone(),
+                    recurrence_id,
+                });
             }
-
             continue;
         }
 
@@ -313,7 +688,125 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
             } else if line.starts_with("DTEND") {
                 dtend_str = line.clone();
             } else if line.starts_with("RRULE:") {
-                rrule = line[6..].to_string();
+                rrule_opt = Some(line[6..].to_string());
+            } else if line.starts_with("EXDATE") {
+                if let Some(idx) = line.find(':') {
+                    for part in line[idx + 1..].split(',') {
+                        if let Some((dt, _)) = parse_ics_date(part, now) {
+                            exdates.push(dt);
+                        }
+                    }
+                }
+            } else if line.starts_with("RECURRENCE-ID") {
+                if let Some(idx) = line.find(':') {
+                    if let Some((dt, _)) = parse_ics_date(&line[idx + 1..], now) {
+                        recurrence_id = Some(dt);
+                    }
+                }
+            }
+        }
+    }
+
+    // Index RECURRENCE-ID overrides so original recurring slots are suppressed
+    let mut overridden: HashSet<(String, i64)> = HashSet::new();
+    let mut overridden_dates: HashSet<(String, NaiveDate)> = HashSet::new();
+    for ev in &raw_events {
+        if let Some(rid) = ev.recurrence_id {
+            if !ev.uid.is_empty() {
+                overridden.insert((ev.uid.clone(), rid.timestamp()));
+                overridden_dates.insert((ev.uid.clone(), rid.date_naive()));
+            }
+        }
+    }
+
+    let today_date = now.date_naive();
+    let max_upcoming = today_date + chrono::Duration::days(7);
+    let mut events = Vec::new();
+
+    for ev in &raw_events {
+        let occurrences = expand_occurrences(
+            ev,
+            today_date,
+            max_upcoming,
+            &overridden,
+            &overridden_dates,
+            now,
+        );
+
+        let full_search_text = format!("{} {} {}", ev.summary, ev.description, ev.location);
+        let meet_url = extract_meeting_link(&full_search_text);
+        let clean_title = unescape_ics_text(&ev.summary);
+        let clean_desc = unescape_ics_text(&ev.description);
+        let clean_loc = unescape_ics_text(&ev.location);
+        let cal_color = cal.color.clone().unwrap_or_else(|| "#f6c177".to_string());
+
+        for (start_dt, end_dt) in occurrences {
+            let event_start_date = start_dt.date_naive();
+            let event_end_date = end_dt.date_naive();
+
+            // Event occurs today if its start date is today, or multi-day spanning today
+            // Note: for all-day events, DTEND is exclusive (midnight next day), so use > today_date
+            let matches_today = if ev.is_all_day {
+                event_start_date <= today_date && event_end_date > today_date
+            } else {
+                (event_start_date == today_date)
+                    || (event_start_date < today_date && end_dt > *now && event_end_date >= today_date)
+            };
+
+            let is_upcoming = event_start_date > today_date && event_start_date <= max_upcoming;
+
+            if matches_today || is_upcoming {
+                let is_now = if ev.is_all_day {
+                    matches_today
+                } else {
+                    *now >= start_dt && *now < end_dt
+                };
+
+                let diff_mins = (start_dt.timestamp() - now.timestamp()) / 60;
+
+                let time_str = if ev.is_all_day {
+                    "All day".to_string()
+                } else {
+                    format!(
+                        "{} - {}",
+                        start_dt.format("%I:%M %p").to_string().trim_start_matches('0'),
+                        end_dt.format("%I:%M %p").to_string().trim_start_matches('0')
+                    )
+                };
+
+                let date_str = if event_start_date == today_date {
+                    "Today".to_string()
+                } else if event_start_date == today_date + chrono::Duration::days(1) {
+                    "Tomorrow".to_string()
+                } else {
+                    start_dt.format("%A, %b %d").to_string()
+                };
+
+                let base_id = if ev.uid.is_empty() {
+                    format!("evt_{}", start_dt.timestamp())
+                } else if ev.rrule.is_some() {
+                    format!("{}_{}", ev.uid, start_dt.timestamp())
+                } else {
+                    ev.uid.clone()
+                };
+
+                events.push(EventItem {
+                    id: base_id,
+                    title: clean_title.clone(),
+                    description: clean_desc.clone(),
+                    location: clean_loc.clone(),
+                    calendar_name: cal.name.clone(),
+                    calendar_color: cal_color.clone(),
+                    is_all_day: ev.is_all_day,
+                    is_now,
+                    is_today: matches_today,
+                    starts_in_mins: diff_mins,
+                    time_str,
+                    date_str,
+                    start_epoch: start_dt.timestamp(),
+                    end_epoch: end_dt.timestamp(),
+                    meet_url: meet_url.clone(),
+                });
             }
         }
     }

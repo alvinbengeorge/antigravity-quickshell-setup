@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import "../theme"
@@ -665,113 +666,129 @@ PanelWindow {
                     }
                 }
 
-                // Today's Events List
-                ColumnLayout {
+                // Today's Events List (scrollable when > 4 events)
+                Flickable {
+                    id: todayEventsFlickable
                     Layout.fillWidth: true
-                    spacing: 6
+                    Layout.preferredHeight: Math.min(todayEventsCol.implicitHeight, 225)
+                    contentWidth: width
+                    contentHeight: todayEventsCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
                     visible: CalendarService.todayEvents.length > 0
 
-                    Repeater {
-                        model: CalendarService.todayEvents
+                    ScrollBar.vertical: ScrollBar {
+                        policy: todayEventsCol.implicitHeight > 225 ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                        width: 4
+                    }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: evCol.implicitHeight + 14
-                            radius: 8
-                            color: evMouse.containsMouse
-                                ? Qt.rgba(Theme.bgHover.r, Theme.bgHover.g, Theme.bgHover.b, 0.8)
-                                : Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, 0.5)
-                            border.color: modelData.is_now
-                                ? Theme.accentEmerald
-                                : (evMouse.containsMouse ? Theme.accentAmber : Theme.borderDim)
-                            border.width: 1
+                    ColumnLayout {
+                        id: todayEventsCol
+                        width: parent.width - (todayEventsCol.implicitHeight > 225 ? 8 : 0)
+                        spacing: 6
 
-                            Behavior on border.color { ColorAnimation { duration: 150 } }
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                        Repeater {
+                            model: CalendarService.todayEvents
 
-                            RowLayout {
-                                id: evCol
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 8
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: evCol.implicitHeight + 14
+                                radius: 8
+                                color: evMouse.containsMouse
+                                    ? Qt.rgba(Theme.bgHover.r, Theme.bgHover.g, Theme.bgHover.b, 0.8)
+                                    : Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, 0.5)
+                                border.color: modelData.is_now
+                                    ? Theme.accentEmerald
+                                    : (evMouse.containsMouse ? Theme.accentAmber : Theme.borderDim)
+                                border.width: 1
 
-                                // Color pill
-                                Rectangle {
-                                    width: 3
-                                    Layout.fillHeight: true
-                                    radius: 1.5
-                                    color: modelData.calendar_color || Theme.accentAmber
-                                }
+                                Behavior on border.color { ColorAnimation { duration: 150 } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
 
-                                // Event Info
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
+                                RowLayout {
+                                    id: evCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 8
 
-                                    RowLayout {
+                                    // Color pill
+                                    Rectangle {
+                                        width: 3
+                                        Layout.fillHeight: true
+                                        radius: 1.5
+                                        color: modelData.calendar_color || Theme.accentAmber
+                                    }
+
+                                    // Event Info
+                                    ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 6
+                                        spacing: 2
 
-                                        Text {
-                                            text: modelData.title
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: Theme.textPrimary
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                        }
-
-                                        // Status Pill (NOW / Starts in)
-                                        Rectangle {
-                                            visible: modelData.is_now || (!modelData.is_all_day && modelData.starts_in_mins > 0 && modelData.starts_in_mins <= 180)
-                                            height: 14
-                                            implicitWidth: statusTxt.implicitWidth + 8
-                                            radius: 3
-                                            color: modelData.is_now ? Theme.accentEmerald : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
+                                            spacing: 6
 
                                             Text {
-                                                id: statusTxt
-                                                anchors.centerIn: parent
-                                                text: modelData.is_now ? "NOW" : (modelData.starts_in_mins <= 60 ? (modelData.starts_in_mins + "m") : (Math.floor(modelData.starts_in_mins / 60) + "h"))
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 8
+                                                text: modelData.title
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 11
                                                 font.bold: true
-                                                color: modelData.is_now ? Theme.bgBase : Theme.accentSky
+                                                color: Theme.textPrimary
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideRight
+                                            }
+
+                                            // Status Pill (NOW / Starts in)
+                                            Rectangle {
+                                                visible: modelData.is_now || (!modelData.is_all_day && modelData.starts_in_mins > 0 && modelData.starts_in_mins <= 180)
+                                                height: 14
+                                                implicitWidth: statusTxt.implicitWidth + 8
+                                                radius: 3
+                                                color: modelData.is_now ? Theme.accentEmerald : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
+
+                                                Text {
+                                                    id: statusTxt
+                                                    anchors.centerIn: parent
+                                                    text: modelData.is_now ? "NOW" : (modelData.starts_in_mins <= 60 ? (modelData.starts_in_mins + "m") : (Math.floor(modelData.starts_in_mins / 60) + "h"))
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 8
+                                                    font.bold: true
+                                                    color: modelData.is_now ? Theme.bgBase : Theme.accentSky
+                                                }
+                                            }
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Text {
+                                                text: modelData.time_str
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 9
+                                                color: Theme.accentSky
+                                            }
+
+                                            Text {
+                                                visible: modelData.location && modelData.location.length > 0
+                                                text: "• " + modelData.location
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 9
+                                                color: Theme.textMuted
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideRight
                                             }
                                         }
                                     }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        Text {
-                                            text: modelData.time_str
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 9
-                                            color: Theme.accentSky
-                                        }
-
-                                        Text {
-                                            visible: modelData.location && modelData.location.length > 0
-                                            text: "• " + modelData.location
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 9
-                                            color: Theme.textMuted
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                        }
-                                    }
                                 }
-                            }
 
-                            MouseArea {
-                                id: evMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: CalendarService.openCalendar()
+                                MouseArea {
+                                    id: evMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: CalendarService.openCalendar()
+                                }
                             }
                         }
                     }
