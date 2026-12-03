@@ -6,18 +6,18 @@
 ------------------
 ---- MONITORS ----
 ------------------
--- Left (Main External Monitor - Samsung 27" @ 100Hz):
+-- Left (Integrated Laptop Display @ 60Hz):
 hl.monitor({
-    output   = "HDMI-A-1",
-    mode     = "1920x1080@100",
+    output   = "eDP-1",
+    mode     = "1920x1080@60.06",
     position = "0x0",
     scale    = 1,
 })
 
--- Middle / Right (Integrated Laptop Display @ 60Hz):
+-- Right (External Monitor @ 60Hz):
 hl.monitor({
-    output   = "eDP-1",
-    mode     = "1920x1080@60.06",
+    output   = "HDMI-A-1",
+    mode     = "1920x1080@60",
     position = "1920x0",
     scale    = 1,
 })
@@ -177,6 +177,13 @@ hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 4, bezier = "e
 ----------------------
 ---- WINDOW RULES ----
 ----------------------
+-- Prevent regular Kitty windows from auto-maximizing via stale Wayland state
+hl.window_rule({
+    name = "kitty-no-auto-maximize",
+    match = { class = "kitty" },
+    suppress_event = "maximize",
+})
+
 -- Universal Dropdown Scratchpad
 hl.window_rule({
     name = "kitty-scratchpad",

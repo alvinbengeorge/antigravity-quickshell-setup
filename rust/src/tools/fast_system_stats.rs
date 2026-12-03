@@ -28,7 +28,7 @@ struct SystemStats {
     down: String,
     up: String,
     uptime_secs: u64,
-    uptime: String,
+    uptime_str: String,
     uptime_full: String,
 }
 
@@ -192,7 +192,7 @@ fn compute_uptime() -> (u64, String, String) {
     if let Ok(content) = fs::read_to_string("/proc/uptime") {
         if let Some(first) = content.split_whitespace().next() {
             if let Ok(val) = first.parse::<f64>() {
-                total_secs = val.round() as u64;
+                total_secs = val as u64;
             }
         }
     }
@@ -216,7 +216,9 @@ fn compute_uptime() -> (u64, String, String) {
     if hours > 0 {
         parts.push(format!("{} hour{}", hours, if hours == 1 { "" } else { "s" }));
     }
-    parts.push(format!("{} min{}", mins, if mins == 1 { "" } else { "s" }));
+    if mins > 0 {
+        parts.push(format!("{} min{}", mins, if mins == 1 { "" } else { "s" }));
+    }
     let full = if parts.is_empty() {
         "less than a minute".to_string()
     } else {
@@ -248,7 +250,7 @@ fn run_oneshot() {
         let _ = fs::write(NET_PREV_FILE, json);
     }
 
-    let (uptime_secs, uptime, uptime_full) = compute_uptime();
+    let (uptime_secs, uptime_str, uptime_full) = compute_uptime();
 
     let stats = SystemStats {
         cpu: cpu_pct,
@@ -257,7 +259,7 @@ fn run_oneshot() {
         down,
         up,
         uptime_secs,
-        uptime,
+        uptime_str,
         uptime_full,
     };
 
@@ -290,7 +292,7 @@ fn run_stream(interval_ms: u64) {
         let (down, up, new_net) = compute_net(prev_net.as_ref(), t);
         prev_net = Some(new_net);
 
-        let (uptime_secs, uptime, uptime_full) = compute_uptime();
+        let (uptime_secs, uptime_str, uptime_full) = compute_uptime();
 
         let stats = SystemStats {
             cpu: cpu_pct,
@@ -299,7 +301,7 @@ fn run_stream(interval_ms: u64) {
             down,
             up,
             uptime_secs,
-            uptime,
+            uptime_str,
             uptime_full,
         };
 

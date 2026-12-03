@@ -155,8 +155,13 @@ def main():
             json.dump({"currentTheme": theme_obj["id"]}, f, indent=2)
 
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        subprocess.run(["python3", os.path.join(script_dir, "apply_kitty_theme.py"), theme_obj["id"]], capture_output=True)
-        subprocess.run(["python3", os.path.join(script_dir, "apply_system_theme.py"), theme_obj["id"]], capture_output=True)
+        rust_bin_dir = os.path.join(os.path.dirname(script_dir), "bin")
+        rust_sys_bin = os.path.join(rust_bin_dir, "apply_system_theme")
+        rust_kitty_bin = os.path.join(rust_bin_dir, "apply_kitty_theme")
+        sys_cmd = [rust_sys_bin, theme_obj["id"]] if os.path.exists(rust_sys_bin) else ["python3", os.path.join(script_dir, "apply_system_theme.py"), theme_obj["id"]]
+        kitty_cmd = [rust_kitty_bin, theme_obj["id"]] if os.path.exists(rust_kitty_bin) else ["python3", os.path.join(script_dir, "apply_kitty_theme.py"), theme_obj["id"]]
+        subprocess.run(kitty_cmd, capture_output=True)
+        subprocess.run(sys_cmd, capture_output=True)
         subprocess.run(["qs", "-c", "antigravity", "ipc", "call", "theme", "set", theme_obj["id"]], capture_output=True)
 
     print(json.dumps(theme_obj))

@@ -2,13 +2,20 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Wayland
 import "../theme"
 import "../services"
 import "../components"
 
-PanelWindow {
+DraggableWidget {
     id: root
+
+    widgetKey: "clock"
+    cardWidth: 360
+    cardPadding: 18
+    cardRadius: 20
+    accentColor: Theme.accentCyan
+    defaultX: boardItem ? Math.max(12, boardItem.width - 360 - 48) : 1512
+    defaultY: 76
 
     property bool alignLeft: false
     property bool use24Hour: ShellState.use24Hour
@@ -56,32 +63,11 @@ PanelWindow {
         onTriggered: root.now = new Date()
     }
 
-    anchors {
-        top: true
-        left: root.alignLeft
-        right: !root.alignLeft
-    }
-
-    margins {
-        top: 76
-        left: root.alignLeft ? 48 : 0
-        right: !root.alignLeft ? 48 : 0
-    }
-
-    implicitWidth: 360
-    implicitHeight: mainCard.implicitHeight
-
     onImplicitHeightChanged: {
         if (implicitHeight > 100) {
             ShellState.desktopClockHeight = implicitHeight;
         }
     }
-
-    color: "transparent"
-
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "quickshell:desktop:clock"
-    WlrLayershell.layer: WlrLayer.Bottom
 
     function getGreeting() {
         const h = root.now.getHours();
@@ -106,28 +92,10 @@ PanelWindow {
         return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
     }
 
-    // Main Card Surface
-    Rectangle {
-        id: mainCard
-        width: 360
-        implicitHeight: contentCol.implicitHeight + 36
-        radius: 20
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgSurfaceGlass
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 20
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentCyan
-            showShadow: true
-        }
-
-        ColumnLayout {
-            id: contentCol
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 14
+    ColumnLayout {
+        id: contentCol
+        width: parent.width
+        spacing: 14
 
             // Top Status & Action Bar
             RowLayout {
@@ -473,7 +441,7 @@ PanelWindow {
                         }
 
                         Text {
-                            text: "UPTIME  " + SystemStats.uptimeStr
+                            text: "UPTIME " + SystemStats.uptimeStr
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
@@ -684,7 +652,7 @@ PanelWindow {
 
                     ColumnLayout {
                         id: todayEventsCol
-                        width: parent.width - (todayEventsCol.implicitHeight > 225 ? 8 : 0)
+                        width: todayEventsFlickable.width - 8
                         spacing: 6
 
                         Repeater {
@@ -902,4 +870,3 @@ PanelWindow {
             }
         }
     }
-}

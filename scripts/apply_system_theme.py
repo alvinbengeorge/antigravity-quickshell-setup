@@ -147,6 +147,15 @@ def apply_theme(theme_key):
     except Exception:
         pass
 
+    # 8. Synchronize Zed editor live theme (~/.config/zed/themes/antigravity.json)
+    try:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        zed_script = os.path.join(script_dir, "apply_zed_theme.py")
+        if os.path.exists(zed_script):
+            subprocess.run(["python3", zed_script, theme_key], capture_output=True)
+    except Exception:
+        pass
+
 def main():
     theme_key = sys.argv[1] if len(sys.argv) > 1 else "deepspace"
     apply_theme(theme_key)

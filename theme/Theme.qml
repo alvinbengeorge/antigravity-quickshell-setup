@@ -45,10 +45,17 @@ Singleton {
                     theme.currentThemeIndex = idx;
                 }
             }
+            const persistedFromWp = Boolean(themeAdapter.fromWallpaper);
+            if (persistedFromWp) {
+                theme._suppressFromWpNotify = true;
+                theme.fromWallpaperActive = true;
+            }
             theme.isLoaded = true;
-            theme.syncKitty();
-            theme.syncSystemTheme();
-            theme.syncHyprlock();
+            if (!persistedFromWp) {
+                theme.syncKitty();
+                theme.syncSystemTheme();
+                theme.syncHyprlock();
+            }
         }
         onLoadFailed: error => {
             console.log("Antigravity theme state not found or error, creating default:", error);
@@ -57,12 +64,31 @@ Singleton {
             theme.syncSystemTheme();
             theme.syncHyprlock();
             themeAdapter.currentTheme = theme.currentThemeKey;
+            themeAdapter.fromWallpaper = theme.fromWallpaperActive;
             fileWriteTimer.restart();
         }
 
         adapter: JsonAdapter {
             id: themeAdapter
             property string currentTheme: "deepspace"
+            property bool fromWallpaper: false
+        }
+    }
+
+    // Preload cached temporary wallpaper palette so From WP restores with zero color flash on startup
+    FileView {
+        id: cachedTempWpView
+        path: theme.stateDir + "/temp-wallpaper-theme.json"
+        watchChanges: false
+        onLoaded: {
+            if (theme.fromWallpaperActive && !theme.tempWallpaperPalette && cachedTempWpAdapter.theme && cachedTempWpAdapter.theme.id) {
+                theme.tempWallpaperPalette = cachedTempWpAdapter.theme;
+            }
+        }
+        onLoadFailed: {}
+        adapter: JsonAdapter {
+            id: cachedTempWpAdapter
+            property var theme: null
         }
     }
 
@@ -119,19 +145,21 @@ Singleton {
         onTriggered: theme.nextTheme()
     }
 
+    readonly property string activeSyncKey: (theme.fromWallpaperActive && theme.tempWallpaperPalette) ? "temp_wallpaper" : theme.currentThemeKey
+
     function syncKitty() {
-        Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/apply_kitty_theme.py", theme.currentThemeKey]);
+        Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_kitty_theme", theme.activeSyncKey]);
     }
 
     function syncSystemTheme() {
-        // apply_system_theme.py internally also runs apply_hyprlock_theme.py
-        Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/apply_system_theme.py", theme.currentThemeKey]);
+        // Native Rust apply_system_theme internally handles GTK, Hyprlock, Hyprland, and Zed
+        Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_system_theme", theme.activeSyncKey]);
     }
 
-    // Note: syncHyprlock is NOT called separately; apply_system_theme.py handles it
-    // to avoid double-invocation of apply_hyprlock_theme.py
+    // Note: syncHyprlock is NOT called separately; apply_system_theme handles it
+    // to avoid double-invocation
     function syncHyprlock() {
-        Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/apply_hyprlock_theme.py", theme.currentThemeKey]);
+        Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_hyprlock_theme", theme.activeSyncKey]);
     }
 
     onCurrentThemeKeyChanged: {
@@ -139,8 +167,10 @@ Singleton {
             themeAdapter.currentTheme = theme.currentThemeKey;
             fileWriteTimer.restart();
         }
-        theme.syncKitty();
-        theme.syncSystemTheme(); // hyprlock is updated inside this
+        if (!theme.fromWallpaperActive) {
+            theme.syncKitty();
+            theme.syncSystemTheme(); // hyprlock is updated inside this
+        }
     }
     function nextTheme() {
         theme.currentThemeIndex = (theme.currentThemeIndex + 1) % theme.themeKeys.length;
@@ -153,25 +183,36 @@ Singleton {
     property bool fromWallpaperActive: false
     property var tempWallpaperPalette: null
     property bool isExtractingWallpaper: false
+    property string _pendingWpPath: ""
+    property bool _suppressFromWpNotify: false
 
     onFromWallpaperActiveChanged: {
+        if (theme.isLoaded) {
+            themeAdapter.fromWallpaper = theme.fromWallpaperActive;
+            fileWriteTimer.restart();
+        }
         if (theme.fromWallpaperActive) {
-            theme.extractTemporaryWallpaperTheme("");
+            const wp = theme._pendingWpPath;
+            theme._pendingWpPath = "";
+            theme.extractTemporaryWallpaperTheme(wp);
         } else {
             theme.tempWallpaperPalette = null;
             Quickshell.execDetached(["rm", "-f", theme.stateDir + "/temp-wallpaper-theme.json"]);
             theme.syncKitty();
             theme.syncSystemTheme(); // hyprlock updated inside
-            Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Theme Mode", "Reverted to saved theme: " + theme.themeName]);
+            if (!theme._suppressFromWpNotify) {
+                Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Theme Mode", "Reverted to saved theme: " + theme.themeName]);
+            }
+            theme._suppressFromWpNotify = false;
         }
     }
 
     function toggleFromWallpaper(wallpaperPath) {
-        if (!theme.fromWallpaperActive && wallpaperPath) {
+        if (!theme.fromWallpaperActive) {
+            theme._pendingWpPath = wallpaperPath || "";
             theme.fromWallpaperActive = true;
-            theme.extractTemporaryWallpaperTheme(wallpaperPath);
         } else {
-            theme.fromWallpaperActive = !theme.fromWallpaperActive;
+            theme.fromWallpaperActive = false;
         }
     }
 
@@ -222,10 +263,14 @@ Singleton {
                     const newTheme = JSON.parse(text.trim());
                     if (newTheme && newTheme.id) {
                         theme.tempWallpaperPalette = newTheme;
-                        Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/apply_kitty_theme.py", "temp_wallpaper"]);
-                        Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/apply_system_theme.py", "temp_wallpaper"]);
-                        // hyprlock sync is handled inside apply_system_theme.py — no separate call needed
-                        Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Wallpaper Theme (Live)", "Adapted temporary palette to wallpaper."]);
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_kitty_theme", "temp_wallpaper"]);
+                        Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_system_theme", "temp_wallpaper"]);
+                        // hyprlock sync is handled inside apply_system_theme — no separate call needed
+                        const quiet = theme._suppressFromWpNotify;
+                        theme._suppressFromWpNotify = false;
+                        if (!quiet) {
+                            Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Wallpaper Theme (Live)", "Adapted temporary palette to wallpaper."]);
+                        }
                     }
                 } catch(e) {
                     console.log("Error extracting temporary wallpaper theme:", e);
@@ -238,8 +283,7 @@ Singleton {
         theme.isExtractingWallpaper = true;
         const wp = wallpaperPath || "";
         wpTempExtractProc.command = [
-            "python3",
-            Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/extract_wallpaper_theme.py",
+            Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/extract_wallpaper_theme",
             wp,
             "--temp"
         ];
@@ -270,8 +314,7 @@ Singleton {
         theme.isExtractingWallpaper = true;
         const wp = wallpaperPath || "";
         wpExtractProc.command = [
-            "python3",
-            Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/extract_wallpaper_theme.py",
+            Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/extract_wallpaper_theme",
             wp
         ];
         wpExtractProc.running = true;
@@ -298,8 +341,7 @@ Singleton {
 
     function createCustomTheme(name, primaryHex, secondaryHex, baseDarkHex) {
         customCreateProc.command = [
-            "python3",
-            Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/scripts/create_custom_theme.py",
+            Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/create_custom_theme",
             "--name", name || "Custom Theme",
             "--primary", primaryHex || "#38BDF8",
             "--secondary", secondaryHex || "#A78BFA",

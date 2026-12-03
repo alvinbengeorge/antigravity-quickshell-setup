@@ -30,6 +30,10 @@ AVAILABLE SUBCOMMANDS:
     github, github-prs         GitHub open pull requests and CI status
     jira, jira-tasks           Jira assigned issues, status categories, and counts
     file_search, files         Ultra-fast native multi-threaded file search engine
+    system-theme               Sync GTK, Flatpak, Hyprland, Hyprlock & Zed themes
+    kitty-theme                Generate Kitty & Starship palette and reload Kitty
+    extract-wallpaper-theme    Extract cohesive dark palette from wallpaper image
+    create-custom-theme        Generate custom dark theme palette from accent colors
 
 OPTIONS:
     -h, --help                 Print help information
@@ -119,6 +123,30 @@ fn main() {
             tools::calendar_events::run(&raw_args[1..]);
             return;
         }
+        "apply_system_theme" => {
+            tools::apply_system_theme::run_mode(&raw_args[1..], "all");
+            return;
+        }
+        "apply_hyprlock_theme" => {
+            tools::apply_system_theme::run_mode(&raw_args[1..], "hyprlock");
+            return;
+        }
+        "apply_zed_theme" => {
+            tools::apply_system_theme::run_mode(&raw_args[1..], "zed");
+            return;
+        }
+        "apply_kitty_theme" => {
+            tools::apply_kitty_theme::run(&raw_args[1..]);
+            return;
+        }
+        "extract_wallpaper_theme" => {
+            tools::extract_wallpaper_theme::run(&raw_args[1..]);
+            return;
+        }
+        "create_custom_theme" => {
+            tools::create_custom_theme::run(&raw_args[1..]);
+            return;
+        }
         _ => {}
     }
 
@@ -180,6 +208,24 @@ fn main() {
         }
         "calendar_events" | "calendar" | "agenda" | "events" => {
             tools::calendar_events::run(rest);
+        }
+        "apply_system_theme" | "system-theme" | "theme-sync" => {
+            tools::apply_system_theme::run_mode(rest, "all");
+        }
+        "apply_hyprlock_theme" | "hyprlock-theme" => {
+            tools::apply_system_theme::run_mode(rest, "hyprlock");
+        }
+        "apply_zed_theme" | "zed-theme" => {
+            tools::apply_system_theme::run_mode(rest, "zed");
+        }
+        "apply_kitty_theme" | "kitty-theme" => {
+            tools::apply_kitty_theme::run(rest);
+        }
+        "extract_wallpaper_theme" | "extract-wallpaper-theme" | "wallpaper-theme" => {
+            tools::extract_wallpaper_theme::run(rest);
+        }
+        "create_custom_theme" | "create-custom-theme" | "custom-theme" => {
+            tools::create_custom_theme::run(rest);
         }
         "-V" | "--version" => {
             println!("agy-tools 0.1.0");

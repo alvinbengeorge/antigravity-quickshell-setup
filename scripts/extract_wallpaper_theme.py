@@ -98,6 +98,8 @@ def extract_palette(image_path, theme_name=None):
                 "rgb": rgb, "h": h, "s": s, "l": l, "count": counts[idx]
             })
 
+    total_pixels = max(1, sum(c["count"] for c in color_stats))
+
     # Identify base dark tone
     dark_tones = [c for c in color_stats if c["l"] < 0.28]
     if not dark_tones:
@@ -106,7 +108,7 @@ def extract_palette(image_path, theme_name=None):
     base = dark_tones[0]
 
     base_h = base["h"]
-    base_s = min(0.30, max(0.08, base["s"]))
+    base_s = base["s"] if base["s"] < 0.05 else min(0.28, max(0.08, base["s"]))
 
     bg_base = hsl_to_hex(base_h, base_s, 0.05)
     bg_surface = hsl_to_hex(base_h, base_s, 0.08)
@@ -118,48 +120,86 @@ def extract_palette(image_path, theme_name=None):
     bg_active = hsl_to_hex(base_h, base_s, 0.28)
     border_dim = hsl_to_hex(base_h, base_s, 0.18)
 
-    # Identify vibrant accent candidates
-    # Sort by saturation & brightness
-    accents_cand = [c for c in color_stats if 0.15 < c["l"] < 0.85 and c["s"] > 0.15]
-    if len(accents_cand) < 3:
-        accents_cand = sorted(color_stats, key=lambda c: c["s"], reverse=True)[:6]
+    def _hue_dist(h1, h2):
+        diff = abs(h1 - h2)
+        return min(diff, 1.0 - diff)
 
-    # Cluster accents by hue so they are distinct
+    def _wall_tone(h, raw_s, l, sat_scale=1.0):
+        sat = min(0.08, max(0.0, raw_s)) if raw_s < 0.08 else min(0.72, max(0.14, raw_s * sat_scale))
+        return hsl_to_hex(h, sat, l)
+
+    min_count = max(1, total_pixels // 200)
+    accents_cand = [c for c in color_stats if c["s"] >= 0.16 and 0.10 < c["l"] < 0.88 and c["count"] >= min_count]
+    if not accents_cand:
+        accents_cand = [c for c in color_stats if c["s"] >= 0.08 and 0.08 < c["l"] < 0.92 and c["count"] >= min_count]
+    if not accents_cand:
+        accents_cand = sorted(color_stats, key=lambda c: c["count"], reverse=True)[:6]
+
+    accents_cand.sort(
+        key=lambda x: ((x["count"] / total_pixels) ** 0.55) * (0.20 + x["s"]) * (1.0 - abs(x["l"] - 0.52) * 0.55),
+        reverse=True,
+    )
+
     distinct_accents = []
-    for c in sorted(accents_cand, key=lambda x: x["s"] * (0.6 + x["l"]), reverse=True):
-        too_close = False
-        for a in distinct_accents:
-            diff = abs(c["h"] - a["h"])
-            if min(diff, 1.0 - diff) < 0.08:
-                too_close = True
-                break
-        if not too_close:
+    for c in accents_cand:
+        if not distinct_accents:
+            distinct_accents.append(c)
+            continue
+        neighborhood_count = sum(x["count"] for x in accents_cand if _hue_dist(x["h"], c["h"]) < 0.06)
+        significant = (neighborhood_count * 100 >= total_pixels * 2) and c["s"] >= 0.18
+        too_close = any(_hue_dist(c["h"], a["h"]) < 0.09 for a in distinct_accents)
+        if significant and not too_close:
             distinct_accents.append(c)
 
-    # Ensure at least 4 distinct vibrant accents
-    primary_h = distinct_accents[0]["h"] if distinct_accents else base_h
-    acc_sky = hsl_to_hex(primary_h, 0.85, 0.65)
-    
-    sec_h = distinct_accents[1]["h"] if len(distinct_accents) > 1 else (primary_h + 0.15) % 1.0
-    acc_violet = hsl_to_hex(sec_h, 0.80, 0.68)
-    
-    third_h = distinct_accents[2]["h"] if len(distinct_accents) > 2 else (primary_h + 0.33) % 1.0
-    acc_cyan = hsl_to_hex(third_h, 0.85, 0.62)
+    primary = distinct_accents[0] if distinct_accents else base
+    primary_h, primary_s = primary["h"], primary["s"]
 
-    acc_indigo = hsl_to_hex((primary_h + 0.05) % 1.0, 0.75, 0.65)
-    acc_emerald = hsl_to_hex(0.35, 0.75, 0.62)
-    acc_amber = hsl_to_hex(0.12, 0.88, 0.60)
-    acc_rose = hsl_to_hex(0.97, 0.85, 0.66)
+    secondary_tonal = next(
+        (c for c in accents_cand if _hue_dist(c["h"], primary_h) >= 0.025 or abs(c["l"] - primary["l"]) >= 0.10),
+        base,
+    )
+    highlight_pool = sorted(
+        [c for c in color_stats if c["l"] >= 0.65 and c["count"] >= min_count],
+        key=lambda c: c["count"],
+        reverse=True,
+    )
+    highlight = highlight_pool[0] if highlight_pool else None
 
-    # Try to fill specific semantic colors from candidate list if match exists
+    acc_sky = _wall_tone(primary_h, primary_s, 0.62, 1.05)
+    acc_indigo = _wall_tone(base_h, max(primary_s, base_s), 0.54, 0.92)
+    acc_violet = (
+        _wall_tone(distinct_accents[1]["h"], distinct_accents[1]["s"], 0.65, 1.0)
+        if len(distinct_accents) > 1
+        else _wall_tone(secondary_tonal["h"], secondary_tonal["s"], 0.68, 0.90)
+    )
+    acc_cyan = (
+        _wall_tone(distinct_accents[2]["h"], distinct_accents[2]["s"], 0.64, 1.0)
+        if len(distinct_accents) > 2
+        else _wall_tone(primary_h, primary_s, 0.74, 0.85)
+    )
+
+    acc_emerald = _wall_tone(primary_h, primary_s, 0.68, 0.80)
+    acc_amber = (
+        hsl_to_hex(highlight["h"], min(0.24, highlight["s"]), 0.79)
+        if highlight and highlight["s"] >= 0.16
+        else hsl_to_hex(base_h, min(0.10, base_s * 0.35), 0.79)
+    )
+    acc_rose = _wall_tone(base_h, max(primary_s, base_s), 0.50, 0.95)
+
     for c in distinct_accents:
         ch = c["h"]
-        if 0.25 <= ch <= 0.45:
-            acc_emerald = hsl_to_hex(ch, max(0.65, c["s"]), 0.62)
+        if 0.24 <= ch <= 0.45:
+            acc_emerald = _wall_tone(ch, c["s"], 0.62, 1.0)
         elif 0.07 <= ch <= 0.20:
-            acc_amber = hsl_to_hex(ch, max(0.70, c["s"]), 0.60)
-        elif ch >= 0.90 or ch <= 0.05:
-            acc_rose = hsl_to_hex(ch, max(0.75, c["s"]), 0.65)
+            acc_amber = _wall_tone(ch, c["s"], 0.62, 1.0)
+        elif ch >= 0.92 or ch <= 0.05:
+            acc_rose = _wall_tone(ch, c["s"], 0.64, 1.0)
+
+    text_sat = 0.0 if base_s < 0.05 else min(0.14, base_s * 0.45)
+    text_primary = hsl_to_hex(base_h, text_sat, 0.95)
+    text_secondary = hsl_to_hex(base_h, min(0.12, text_sat), 0.80)
+    text_muted = hsl_to_hex(base_h, min(0.12, text_sat), 0.60)
+    text_on_accent = hsl_to_hex(base_h, base_s, 0.06)
 
     # Determine closest GTK theme
     gtk_theme = "Obsidian-flow-blue-dark"
@@ -209,10 +249,10 @@ def extract_palette(image_path, theme_name=None):
         "accentEmerald": acc_emerald,
         "accentAmber": acc_amber,
         "accentRose": acc_rose,
-        "textPrimary": "#F8FAFC",
-        "textSecondary": "#CBD5E1",
-        "textMuted": "#94A3B8",
-        "textOnAccent": "#FFFFFF"
+        "textPrimary": text_primary,
+        "textSecondary": text_secondary,
+        "textMuted": text_muted,
+        "textOnAccent": text_on_accent
     }
 
     return theme_obj
@@ -284,16 +324,23 @@ def main():
 
     if apply_now:
         script_dir = os.path.dirname(os.path.abspath(__file__))
+        rust_bin_dir = os.path.join(os.path.dirname(script_dir), "bin")
+        rust_sys_bin = os.path.join(rust_bin_dir, "apply_system_theme")
+        rust_kitty_bin = os.path.join(rust_bin_dir, "apply_kitty_theme")
+        def _sys_cmd(theme_key):
+            return [rust_sys_bin, theme_key] if os.path.exists(rust_sys_bin) else ["python3", os.path.join(script_dir, "apply_system_theme.py"), theme_key]
+        def _kitty_cmd(theme_key):
+            return [rust_kitty_bin, theme_key] if os.path.exists(rust_kitty_bin) else ["python3", os.path.join(script_dir, "apply_kitty_theme.py"), theme_key]
         if is_temp:
-            subprocess.run(["python3", os.path.join(script_dir, "apply_kitty_theme.py"), "temp_wallpaper"], capture_output=True)
-            subprocess.run(["python3", os.path.join(script_dir, "apply_system_theme.py"), "temp_wallpaper"], capture_output=True)
+            subprocess.run(_kitty_cmd("temp_wallpaper"), capture_output=True)
+            subprocess.run(_sys_cmd("temp_wallpaper"), capture_output=True)
         else:
             os.makedirs(STATE_DIR, exist_ok=True)
             theme_state = {"currentTheme": theme_obj["id"]}
             with open(THEME_STATE_FILE, "w") as f:
                 json.dump(theme_state, f, indent=2)
-            subprocess.run(["python3", os.path.join(script_dir, "apply_kitty_theme.py"), theme_obj["id"]], capture_output=True)
-            subprocess.run(["python3", os.path.join(script_dir, "apply_system_theme.py"), theme_obj["id"]], capture_output=True)
+            subprocess.run(_kitty_cmd(theme_obj["id"]), capture_output=True)
+            subprocess.run(_sys_cmd(theme_obj["id"]), capture_output=True)
             subprocess.run(["qs", "-c", "antigravity", "ipc", "call", "theme", "set", theme_obj["id"]], capture_output=True)
 
     print(json.dumps(theme_obj))

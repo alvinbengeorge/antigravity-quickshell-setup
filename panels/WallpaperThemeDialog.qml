@@ -13,6 +13,12 @@ PanelWindow {
     visible: ShellState.wallpaperThemeDialogOpen
     color: "transparent"
 
+    onVisibleChanged: {
+        if (visible) {
+            HyprshadeService.refresh();
+        }
+    }
+
     anchors {
         top: true
         bottom: true
@@ -391,6 +397,52 @@ PanelWindow {
                     }
                 }
 
+                Rectangle {
+                    height: 30
+                    implicitWidth: shaderTabRow.implicitWidth + 16
+                    radius: 8
+                    readonly property bool active: root.activeTab === "shaders"
+                    color: active ? Theme.accentViolet : (shaderTabM.containsMouse ? Theme.bgHover : Theme.bgPill)
+                    border.color: active ? Theme.accentViolet : Theme.borderDim
+                    border.width: 1
+
+                    RowLayout {
+                        id: shaderTabRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Icon {
+                            name: "monitor"
+                            size: 11
+                            color: parent.parent.active ? Theme.textOnAccent : (HyprshadeService.isActive ? Theme.accentAmber : Theme.textMuted)
+                        }
+                        Text {
+                            text: "Shaders (" + HyprshadeService.shaders.length + ")"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: parent.parent.active
+                            color: parent.parent.active ? Theme.textOnAccent : Theme.textPrimary
+                        }
+                        Rectangle {
+                            visible: HyprshadeService.isActive && !parent.parent.active
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.accentAmber
+                        }
+                    }
+
+                    MouseArea {
+                        id: shaderTabM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.activeTab = "shaders";
+                            HyprshadeService.refresh();
+                        }
+                    }
+                }
+
                 Item { Layout.fillWidth: true }
 
                 // Quick Mode or Action chips
@@ -477,6 +529,68 @@ PanelWindow {
                         onClicked: root.showThemeCreator = !root.showThemeCreator
                     }
                 }
+
+                // Shaders Tab actions: Refresh & Disable
+                RowLayout {
+                    spacing: 6
+                    visible: root.activeTab === "shaders"
+
+                    Rectangle {
+                        visible: HyprshadeService.isActive
+                        height: 26
+                        implicitWidth: offShaderRow.implicitWidth + 12
+                        radius: 6
+                        color: offShaderM.containsMouse ? Theme.accentRose : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.16)
+                        border.color: Theme.accentRose
+                        border.width: 1
+
+                        RowLayout {
+                            id: offShaderRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Icon { name: "power"; size: 10; color: offShaderM.containsMouse ? "#FFFFFF" : Theme.accentRose }
+                            Text {
+                                text: "Turn Off Shader"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 9
+                                font.bold: true
+                                color: offShaderM.containsMouse ? "#FFFFFF" : Theme.accentRose
+                            }
+                        }
+
+                        MouseArea {
+                            id: offShaderM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: HyprshadeService.turnOff()
+                        }
+                    }
+
+                    Rectangle {
+                        width: 26
+                        height: 26
+                        radius: 6
+                        color: refShaderM.containsMouse ? Theme.bgHover : Theme.bgPill
+                        border.color: Theme.borderDim
+                        border.width: 1
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "refresh-cw"
+                            size: 11
+                            color: refShaderM.containsMouse ? Theme.accentCyan : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            id: refShaderM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: HyprshadeService.refresh()
+                        }
+                    }
+                }
             }
 
             // Divider
@@ -544,6 +658,61 @@ PanelWindow {
                                 }
                             }
                         }
+                    }
+
+                    // Wallpaper Scale / Fit Mode Bar
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: "Display Fit:"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.textMuted
+                        }
+
+                        Repeater {
+                            model: [
+                                { id: "fit", label: "Fit Screen" },
+                                { id: "fill", label: "Fill / Crop" },
+                                { id: "stretch", label: "Stretch" }
+                            ]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool active: WallpaperService.fitMode === modelData.id
+                                height: 24
+                                implicitWidth: fmText.implicitWidth + 16
+                                radius: 6
+                                color: active
+                                    ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22)
+                                    : (fmMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
+                                border.color: active ? Theme.accentCyan : Theme.borderDim
+                                border.width: 1
+
+                                Text {
+                                    id: fmText
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                    font.bold: active
+                                    color: active ? Theme.accentCyan : (fmMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                                }
+
+                                MouseArea {
+                                    id: fmMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: WallpaperService.setFitMode(modelData.id)
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
                     }
 
                     GridView {
@@ -1137,6 +1306,221 @@ PanelWindow {
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ==========================================
+            // VIEW 3: HYPRSHADE SCREEN SHADERS
+            // ==========================================
+            Item {
+                visible: root.activeTab === "shaders"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 10
+
+                    // Status Banner
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 38
+                        radius: 8
+                        color: HyprshadeService.isActive
+                            ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.14)
+                            : Theme.bgCard
+                        border.color: HyprshadeService.isActive ? Theme.accentAmber : Theme.borderDim
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 8
+
+                            Icon {
+                                name: HyprshadeService.isActive ? "sun" : "monitor"
+                                size: 14
+                                color: HyprshadeService.isActive ? Theme.accentAmber : Theme.textMuted
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: HyprshadeService.isActive
+                                    ? ("Active Screen Shader: " + HyprshadeService.shaderMeta(HyprshadeService.activeShader).label + " (" + HyprshadeService.activeShader + ") — click active card to disable")
+                                    : "No hardware screen shader active — select any GLSL shader below to apply across all displays"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                                font.bold: HyprshadeService.isActive
+                                color: HyprshadeService.isActive ? Theme.textPrimary : Theme.textSecondary
+                                elide: Text.ElideRight
+                            }
+
+                            Rectangle {
+                                visible: HyprshadeService.isActive
+                                height: 22
+                                implicitWidth: bannerOffRow.implicitWidth + 12
+                                radius: 5
+                                color: Theme.accentAmber
+
+                                RowLayout {
+                                    id: bannerOffRow
+                                    anchors.centerIn: parent
+                                    Text {
+                                        text: "Disable"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: Theme.bgBase
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: HyprshadeService.turnOff()
+                                }
+                            }
+                        }
+                    }
+
+                    // Shaders Grid
+                    GridView {
+                        id: shaderGrid
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        cellWidth: width / 2
+                        cellHeight: 74
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: HyprshadeService.shaders
+
+                        ScrollBar.vertical: ScrollBar {
+                            active: shaderGrid.moving || shaderGrid.flicking
+                            policy: ScrollBar.AsNeeded
+                        }
+
+                        delegate: Item {
+                            width: shaderGrid.cellWidth
+                            height: shaderGrid.cellHeight
+
+                            Rectangle {
+                                id: shaderCard
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                radius: 10
+                                readonly property var meta: HyprshadeService.shaderMeta(modelData)
+                                readonly property bool isCurrent: HyprshadeService.activeShader === modelData
+                                readonly property color accentCol: {
+                                    if (meta.accent === "amber") return Theme.accentAmber;
+                                    if (meta.accent === "cyan") return Theme.accentCyan;
+                                    if (meta.accent === "emerald") return Theme.accentEmerald;
+                                    if (meta.accent === "rose") return Theme.accentRose;
+                                    if (meta.accent === "sky") return Theme.accentSky;
+                                    return Theme.accentViolet;
+                                }
+
+                                color: shaderCard.isCurrent
+                                    ? Qt.rgba(shaderCard.accentCol.r, shaderCard.accentCol.g, shaderCard.accentCol.b, 0.14)
+                                    : (shaderM.containsMouse ? Theme.bgHover : Theme.bgPill)
+                                border.color: shaderCard.isCurrent
+                                    ? shaderCard.accentCol
+                                    : (shaderM.containsMouse ? Theme.borderActive : Theme.borderDim)
+                                border.width: shaderCard.isCurrent ? 1.5 : 1
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 10
+
+                                    Rectangle {
+                                        width: 34
+                                        height: 34
+                                        radius: 8
+                                        color: Qt.rgba(shaderCard.accentCol.r, shaderCard.accentCol.g, shaderCard.accentCol.b, shaderCard.isCurrent ? 0.25 : 0.14)
+                                        border.color: shaderCard.isCurrent ? shaderCard.accentCol : Theme.borderDim
+                                        border.width: 1
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: shaderCard.meta.icon
+                                            size: 16
+                                            color: shaderCard.accentCol
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Text {
+                                                text: shaderCard.meta.label
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                                color: shaderCard.isCurrent ? shaderCard.accentCol : Theme.textPrimary
+                                            }
+
+                                            Rectangle {
+                                                height: 15
+                                                implicitWidth: rawIdTxt.implicitWidth + 8
+                                                radius: 4
+                                                color: Theme.bgCard
+                                                border.color: Theme.borderDim
+                                                border.width: 1
+
+                                                Text {
+                                                    id: rawIdTxt
+                                                    anchors.centerIn: parent
+                                                    text: modelData
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 8
+                                                    color: Theme.textMuted
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: shaderCard.meta.desc
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 10
+                                            color: Theme.textMuted
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: shaderCard.isCurrent
+                                        width: 22
+                                        height: 22
+                                        radius: 11
+                                        color: shaderCard.accentCol
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: "check"
+                                            size: 12
+                                            color: Theme.textOnAccent
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: shaderM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: HyprshadeService.setShader(modelData)
                                 }
                             }
                         }

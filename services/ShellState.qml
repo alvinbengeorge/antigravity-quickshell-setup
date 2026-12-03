@@ -42,6 +42,7 @@ Singleton {
     property bool skyboxEnabled: false
     property bool liteMode: false
     property bool plasticMode: true
+    property var widgetPositions: ({})
     property alias glassButtons: root.plasticMode
     readonly property bool plasticEnabled: plasticMode && !liteMode
     readonly property alias glassEnabled: root.plasticEnabled
@@ -75,7 +76,8 @@ Singleton {
             showCalendar: root.clockShowCalendar,
             glassButtons: root.glassButtons,
             fontPreset: root.fontPreset,
-            skyboxEnabled: root.skyboxEnabled
+            skyboxEnabled: root.skyboxEnabled,
+            widgetPositions: root.widgetPositions
         }, null, 2);
         Quickshell.execDetached([
             "sh",
@@ -85,6 +87,35 @@ Singleton {
             root.shellSettingsPath,
             payload
         ]);
+    }
+
+    function getWidgetPosition(key) {
+        if (root.widgetPositions && root.widgetPositions[key] !== undefined) {
+            const p = root.widgetPositions[key];
+            if (p && typeof p.x === "number" && typeof p.y === "number") {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    function setWidgetPosition(key, x, y) {
+        const copy = Object.assign({}, root.widgetPositions || {});
+        copy[key] = { x: Math.round(x), y: Math.round(y) };
+        root.widgetPositions = copy;
+        Qt.callLater(root.saveShellSettings);
+    }
+
+    function resetWidgetPosition(key) {
+        const copy = Object.assign({}, root.widgetPositions || {});
+        delete copy[key];
+        root.widgetPositions = copy;
+        Qt.callLater(root.saveShellSettings);
+    }
+
+    function resetWidgetPositions() {
+        root.widgetPositions = ({});
+        Qt.callLater(root.saveShellSettings);
     }
 
     // Load on startup
@@ -104,6 +135,9 @@ Singleton {
                         if (typeof data.glassButtons === "boolean") root.glassButtons = data.glassButtons;
                         if (typeof data.fontPreset === "string")   root.fontPreset = data.fontPreset;
                         if (typeof data.skyboxEnabled === "boolean") root.skyboxEnabled = data.skyboxEnabled;
+                        if (data.widgetPositions && typeof data.widgetPositions === "object") {
+                            root.widgetPositions = data.widgetPositions;
+                        }
                     }
                 } catch (e) { /* first run or corrupt – use defaults */ }
             }
@@ -576,6 +610,18 @@ Singleton {
             root.wallpaperThemeTab = "wallpapers";
             root.wallpaperThemeDialogOpen = true;
         }
+        function shaders(): void {
+            root.wallpaperThemeTab = "shaders";
+            root.wallpaperThemeDialogOpen = true;
+        }
+    }
+
+    IpcHandler {
+        target: "hyprshade"
+        function toggle(name: string): void { HyprshadeService.toggle(name); }
+        function on(name: string): void { HyprshadeService.setShader(name); }
+        function off(): void { HyprshadeService.turnOff(); }
+        function refresh(): void { HyprshadeService.refresh(); }
     }
 
     IpcHandler {
@@ -680,5 +726,10 @@ Singleton {
         function toggle(): void { root.skyboxEnabled = !root.skyboxEnabled; }
         function on(): void { root.skyboxEnabled = true; }
         function off(): void { root.skyboxEnabled = false; }
+    }
+
+    IpcHandler {
+        target: "widgets"
+        function reset(): void { root.resetWidgetPositions(); }
     }
 }

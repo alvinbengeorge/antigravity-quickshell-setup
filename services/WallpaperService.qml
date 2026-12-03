@@ -12,8 +12,15 @@ Singleton {
     property int currentIndex: 0
     property string manualWallpaper: ""
     property string mode: "theme" // "theme", "manual", "gradient"
+    property string fitMode: "fit" // "fit", "fill", "stretch"
     property real dimOpacity: 0.22 // subtle dark scrim for contrast
     property bool isLoaded: false
+
+    readonly property int qmlFillMode: {
+        if (root.fitMode === "fill") return Image.PreserveAspectCrop;
+        if (root.fitMode === "stretch") return Image.Stretch;
+        return Image.PreserveAspectFit;
+    }
 
     property string stateDir: Quickshell.env("HOME") + "/.local/state/quickshell/user"
     property string stateFile: stateDir + "/antigravity-wallpaper.json"
@@ -40,12 +47,16 @@ Singleton {
             if (wpAdapter.manualWallpaper) {
                 root.manualWallpaper = wpAdapter.manualWallpaper;
             }
+            if (wpAdapter.fitMode) {
+                root.fitMode = wpAdapter.fitMode;
+            }
             root.isLoaded = true;
         }
         onLoadFailed: error => {
             root.isLoaded = true;
             wpAdapter.mode = root.mode;
             wpAdapter.manualWallpaper = root.manualWallpaper;
+            wpAdapter.fitMode = root.fitMode;
             wpWriteTimer.restart();
         }
 
@@ -53,6 +64,7 @@ Singleton {
             id: wpAdapter
             property string mode: "theme"
             property string manualWallpaper: ""
+            property string fitMode: "fit"
         }
     }
 
@@ -60,11 +72,13 @@ Singleton {
         if (!root.isLoaded) return;
         wpAdapter.mode = root.mode;
         wpAdapter.manualWallpaper = root.manualWallpaper;
+        wpAdapter.fitMode = root.fitMode;
         wpWriteTimer.restart();
     }
 
     onModeChanged: saveState()
     onManualWallpaperChanged: saveState()
+    onFitModeChanged: saveState()
 
     onCurrentWallpaperChanged: {
         if (Theme.fromWallpaperActive && root.currentWallpaper.length > 0) {
@@ -95,6 +109,12 @@ Singleton {
                 root.previousMode = root.mode;
             }
             root.mode = newMode;
+        }
+    }
+
+    function setFitMode(newFitMode) {
+        if (newFitMode === "fit" || newFitMode === "fill" || newFitMode === "stretch") {
+            root.fitMode = newFitMode;
         }
     }
 

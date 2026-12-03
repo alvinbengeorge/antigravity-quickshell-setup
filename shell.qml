@@ -32,41 +32,11 @@ ShellRoot {
         }
     }
 
-    // Instantiate Desktop Clock on all detected screens
+    // Instantiate Interactive Desktop Widgets Board (Movable Clock, Antigravity, PRs, Jira)
     Variants {
         model: Quickshell.screens
 
-        DesktopClock {
-            required property ShellScreen modelData
-            screen: modelData
-        }
-    }
-
-    // Instantiate Desktop Antigravity Usage Widget on all detected screens
-    Variants {
-        model: Quickshell.screens
-
-        AntigravityWidget {
-            required property ShellScreen modelData
-            screen: modelData
-        }
-    }
-
-    // Instantiate Desktop Pull Requests Widget on all detected screens
-    Variants {
-        model: Quickshell.screens
-
-        PullRequestsWidget {
-            required property ShellScreen modelData
-            screen: modelData
-        }
-    }
-
-    // Instantiate Desktop Jira Widget on all detected screens
-    Variants {
-        model: Quickshell.screens
-
-        JiraWidget {
+        DesktopWidgetsBoard {
             required property ShellScreen modelData
             screen: modelData
         }

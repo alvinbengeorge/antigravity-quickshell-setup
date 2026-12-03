@@ -2,65 +2,28 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Wayland
 import "../theme"
 import "../services"
 import "../components"
 
-PanelWindow {
+DraggableWidget {
     id: root
+
+    widgetKey: "pullRequests"
+    cardWidth: 360
+    cardPadding: 12
+    cardRadius: 16
+    accentColor: Theme.accentViolet
+    defaultX: boardItem ? Math.max(12, boardItem.width - 360 - 48) : 1512
+    defaultY: ShellState.desktopClockVisible ? (76 + ShellState.desktopClockHeight + 14) : 76
 
     property bool alignLeft: false
     visible: !ShellState.liteMode && ShellState.desktopPullRequestsVisible
 
-    anchors {
-        top: true
-        left: root.alignLeft
-        right: !root.alignLeft
-    }
-
-    margins {
-        // Position directly below DesktopClock
-        top: (!root.alignLeft && ShellState.desktopClockVisible) ? (76 + ShellState.desktopClockHeight + 14) : 76
-        left: root.alignLeft ? 48 : 0
-        right: !root.alignLeft ? 48 : 0
-    }
-
-    Behavior on margins.top {
-        NumberAnimation { duration: 250; easing.type: Easing.OutQuad }
-    }
-
-    implicitWidth: 360
-    implicitHeight: mainCard.implicitHeight
-
-    color: "transparent"
-
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "quickshell:desktop:pullrequests"
-    WlrLayershell.layer: WlrLayer.Bottom
-
-    // Main Card Surface
-    Rectangle {
-        id: mainCard
-        width: 360
-        implicitHeight: contentCol.implicitHeight + 24
-        radius: 16
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgSurfaceGlass
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 14
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentViolet
-            showShadow: true
-        }
-
-        ColumnLayout {
-            id: contentCol
-            anchors.fill: parent
-            anchors.margins: 12
-            spacing: 8
+    ColumnLayout {
+        id: contentCol
+        width: parent.width
+        spacing: 8
 
             // Header Section
             RowLayout {
@@ -465,4 +428,3 @@ PanelWindow {
             }
         }
     }
-}

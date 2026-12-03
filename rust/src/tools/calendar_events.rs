@@ -112,7 +112,11 @@ fn extract_meeting_link(text: &str) -> Option<String> {
     None
 }
 
-fn parse_ics_date(s: &str, now_local: &DateTime<Local>) -> Option<(DateTime<Local>, bool)> {
+fn parse_ics_date_with_tz(
+    s: &str,
+    tzid: Option<&str>,
+    now_local: &DateTime<Local>,
+) -> Option<(DateTime<Local>, bool)> {
     let clean = s.trim();
 
     // VALUE=DATE:YYYYMMDD (All day)
@@ -122,12 +126,17 @@ fn parse_ics_date(s: &str, now_local: &DateTime<Local>) -> Option<(DateTime<Loca
         let day: u32 = clean[6..8].parse().ok()?;
         let d = NaiveDate::from_ymd_opt(year, month, day)?;
         let naive = NaiveDateTime::new(d, NaiveTime::from_hms_opt(0, 0, 0)?);
-        let dt = Local.from_local_datetime(&naive).single()?;
+        let dt = Local.from_local_datetime(&naive).earliest()?;
         return Some((dt, true));
     }
 
-    // YYYYMMDDTHHMMSSZ (UTC)
-    if clean.ends_with('Z') && clean.len() >= 15 {
+    let is_utc_tz = tzid.is_some_and(|tz| {
+        let u = tz.trim().to_ascii_uppercase();
+        matches!(u.as_str(), "UTC" | "ETC/UTC" | "GMT" | "ETC/GMT" | "Z")
+    });
+
+    // YYYYMMDDTHHMMSSZ or explicit UTC TZID
+    if (clean.ends_with('Z') || is_utc_tz) && clean.len() >= 15 {
         let year: i32 = clean[0..4].parse().ok()?;
         let month: u32 = clean[4..6].parse().ok()?;
         let day: u32 = clean[6..8].parse().ok()?;
@@ -154,11 +163,35 @@ fn parse_ics_date(s: &str, now_local: &DateTime<Local>) -> Option<(DateTime<Loca
         let d = NaiveDate::from_ymd_opt(year, month, day)?;
         let t = NaiveTime::from_hms_opt(hour, min, sec)?;
         let naive = NaiveDateTime::new(d, t);
-        let dt = Local.from_local_datetime(&naive).single().unwrap_or(*now_local);
+        let dt = Local.from_local_datetime(&naive).earliest().unwrap_or(*now_local);
         return Some((dt, false));
     }
 
     None
+}
+
+fn parse_ics_date(s: &str, now_local: &DateTime<Local>) -> Option<(DateTime<Local>, bool)> {
+    parse_ics_date_with_tz(s, None, now_local)
+}
+
+fn extract_tzid(params: &str) -> Option<&str> {
+    for part in params.split(';') {
+        if let Some((k, v)) = part.split_once('=') {
+            if k.trim().eq_ignore_ascii_case("TZID") {
+                return Some(v.trim().trim_matches('"'));
+            }
+        }
+    }
+    None
+}
+
+fn parse_ics_prop_date(line: &str, now_local: &DateTime<Local>) -> Option<(DateTime<Local>, bool)> {
+    if let Some((meta, val)) = line.split_once(':') {
+        let tzid = extract_tzid(meta);
+        parse_ics_date_with_tz(val, tzid, now_local)
+    } else {
+        parse_ics_date(line, now_local)
+    }
 }
 
 fn unescape_ics_text(s: &str) -> String {
@@ -357,7 +390,7 @@ fn is_excluded(
             if ex.date_naive() == occ_date {
                 return true;
             }
-        } else if (ex.timestamp() - occ_ts).abs() <= 1 {
+        } else if (ex.timestamp() - occ_ts).abs() <= 7200 {
             return true;
         }
     }
@@ -629,21 +662,9 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
                 summary = "Untitled Event".to_string();
             }
 
-            let clean_start = if let Some(idx) = dtstart_str.find(':') {
-                &dtstart_str[idx + 1..]
-            } else {
-                &dtstart_str
-            };
-
-            let clean_end = if let Some(idx) = dtend_str.find(':') {
-                &dtend_str[idx + 1..]
-            } else {
-                &dtend_str
-            };
-
-            if let Some((start_dt, is_all_day)) = parse_ics_date(clean_start, now) {
-                let end_dt = if !clean_end.is_empty() {
-                    parse_ics_date(clean_end, now)
+            if let Some((start_dt, is_all_day)) = parse_ics_prop_date(&dtstart_str, now) {
+                let end_dt = if !dtend_str.is_empty() {
+                    parse_ics_prop_date(&dtend_str, now)
                         .map(|(d, _)| d)
                         .unwrap_or_else(|| start_dt + chrono::Duration::hours(1))
                 } else if is_all_day {
@@ -690,18 +711,17 @@ fn parse_calendar_feed(raw_ics: &str, cal: &CalendarConfig, now: &DateTime<Local
             } else if line.starts_with("RRULE:") {
                 rrule_opt = Some(line[6..].to_string());
             } else if line.starts_with("EXDATE") {
-                if let Some(idx) = line.find(':') {
-                    for part in line[idx + 1..].split(',') {
-                        if let Some((dt, _)) = parse_ics_date(part, now) {
+                if let Some((meta, vals)) = line.split_once(':') {
+                    let tzid = extract_tzid(meta);
+                    for part in vals.split(',') {
+                        if let Some((dt, _)) = parse_ics_date_with_tz(part, tzid, now) {
                             exdates.push(dt);
                         }
                     }
                 }
             } else if line.starts_with("RECURRENCE-ID") {
-                if let Some(idx) = line.find(':') {
-                    if let Some((dt, _)) = parse_ics_date(&line[idx + 1..], now) {
-                        recurrence_id = Some(dt);
-                    }
+                if let Some((dt, _)) = parse_ics_prop_date(&line, now) {
+                    recurrence_id = Some(dt);
                 }
             }
         }
@@ -926,4 +946,83 @@ pub fn run(args: &[String]) {
     }
 
     println!("{}", output);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_cal() -> CalendarConfig {
+        CalendarConfig {
+            name: "Test".to_string(),
+            url: String::new(),
+            color: Some("#ffffff".to_string()),
+        }
+    }
+
+    fn local_now(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Local> {
+        let ndt = NaiveDate::from_ymd_opt(y, m, d)
+            .unwrap()
+            .and_hms_opt(h, min, 0)
+            .unwrap();
+        Local.from_local_datetime(&ndt).earliest().unwrap()
+    }
+
+    #[test]
+    fn rrule_count_emits_exact_count() {
+        let now = local_now(2026, 11, 25, 8, 0);
+        let ics = "\
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:count-test
+DTSTART:20261125T090000
+DTEND:20261125T100000
+RRULE:FREQ=DAILY;COUNT=3
+SUMMARY:Daily Standup
+END:VEVENT
+END:VCALENDAR";
+        let events = parse_calendar_feed(ics, &test_cal(), &now);
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0].date_str, "Today");
+        assert_eq!(events[1].date_str, "Tomorrow");
+    }
+
+    #[test]
+    fn rrule_exdate_and_recurrence_id_override() {
+        let now = local_now(2026, 11, 25, 8, 0);
+        let ics = "\
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:series-1
+DTSTART:20261125T090000
+DTEND:20261125T100000
+RRULE:FREQ=DAILY;COUNT=4
+EXDATE:20261126T090000
+SUMMARY:Sync
+END:VEVENT
+BEGIN:VEVENT
+UID:series-1
+RECURRENCE-ID:20261127T090000
+DTSTART:20261127T110000
+DTEND:20261127T120000
+SUMMARY:Sync (Moved)
+END:VEVENT
+END:VCALENDAR";
+        let events = parse_calendar_feed(ics, &test_cal(), &now);
+        // Days 25, 27 (moved), 28 -> 3 events; day 26 excluded, original day 27 suppressed
+        assert_eq!(events.len(), 3);
+        assert!(events.iter().any(|e| e.title == "Sync (Moved)"));
+        assert_eq!(
+            events.iter().filter(|e| e.title == "Sync").count(),
+            2
+        );
+    }
+
+    #[test]
+    fn rrule_utc_tzid_parsed_to_local() {
+        let now = local_now(2026, 11, 25, 8, 0);
+        let dt_utc = parse_ics_prop_date("DTSTART;TZID=UTC:20261125T120000", &now).unwrap();
+        let dt_z = parse_ics_prop_date("DTSTART:20261125T120000Z", &now).unwrap();
+        assert_eq!(dt_utc.0.timestamp(), dt_z.0.timestamp());
+    }
 }

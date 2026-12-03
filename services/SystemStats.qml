@@ -11,7 +11,7 @@ Singleton {
     property int swapPercent: 0
     property string netDown: "0B"
     property string netUp: "0B"
-    property int uptimeSecs: 0
+    property double uptimeSecs: 0
     property string uptimeStr: ""
     property string uptimeFull: ""
 
@@ -34,7 +34,7 @@ Singleton {
                         root.netDown = data.down ?? "0B";
                         root.netUp = data.up ?? "0B";
                         root.uptimeSecs = data.uptime_secs ?? 0;
-                        root.uptimeStr = data.uptime ?? "";
+                        root.uptimeStr = data.uptime_str ?? data.uptime ?? "";
                         root.uptimeFull = data.uptime_full ?? "";
                     }
                 } catch (e) {

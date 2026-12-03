@@ -1,0 +1,92 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import "../services"
+
+PanelWindow {
+    id: board
+
+    visible: !ShellState.liteMode && (
+        ShellState.desktopClockVisible
+        || ShellState.desktopAntigravityVisible
+        || ShellState.desktopPullRequestsVisible
+        || ShellState.desktopJiraVisible
+    )
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "quickshell:desktop:widgets"
+    WlrLayershell.layer: WlrLayer.Bottom
+
+    property int topZ: 10
+    readonly property bool isDraggingAny: clockWidget.isDragging || agWidget.isDragging || prWidget.isDragging || jiraWidget.isDragging
+
+    function bringToFront(w) {
+        board.topZ += 1;
+        w.z = board.topZ;
+    }
+
+    // Only capture pointer input on the visible widget cards (or full screen during active drag)
+    mask: Region {
+        Region {
+            x: board.isDraggingAny ? 0 : (clockWidget.visible ? Math.round(clockWidget.x) : 0)
+            y: board.isDraggingAny ? 0 : (clockWidget.visible ? Math.round(clockWidget.y) : 0)
+            width: board.isDraggingAny ? Math.round(board.width) : (clockWidget.visible ? Math.round(clockWidget.width) : 0)
+            height: board.isDraggingAny ? Math.round(board.height) : (clockWidget.visible ? Math.round(clockWidget.height) : 0)
+        }
+        Region {
+            x: agWidget.visible ? Math.round(agWidget.x) : 0
+            y: agWidget.visible ? Math.round(agWidget.y) : 0
+            width: agWidget.visible ? Math.round(agWidget.width) : 0
+            height: agWidget.visible ? Math.round(agWidget.height) : 0
+        }
+        Region {
+            x: prWidget.visible ? Math.round(prWidget.x) : 0
+            y: prWidget.visible ? Math.round(prWidget.y) : 0
+            width: prWidget.visible ? Math.round(prWidget.width) : 0
+            height: prWidget.visible ? Math.round(prWidget.height) : 0
+        }
+        Region {
+            x: jiraWidget.visible ? Math.round(jiraWidget.x) : 0
+            y: jiraWidget.visible ? Math.round(jiraWidget.y) : 0
+            width: jiraWidget.visible ? Math.round(jiraWidget.width) : 0
+            height: jiraWidget.visible ? Math.round(jiraWidget.height) : 0
+        }
+    }
+
+    Item {
+        id: stage
+        anchors.fill: parent
+
+        DesktopClock {
+            id: clockWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+
+        AntigravityWidget {
+            id: agWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+
+        PullRequestsWidget {
+            id: prWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+
+        JiraWidget {
+            id: jiraWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+    }
+}

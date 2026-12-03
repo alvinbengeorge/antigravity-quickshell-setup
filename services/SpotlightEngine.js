@@ -958,7 +958,7 @@ function evaluateUptime(raw, context) {
     const stats = context ? context.systemStats : null;
     const uptimeFull = (stats && stats.uptimeFull) ? stats.uptimeFull : "";
     const uptimeShort = (stats && stats.uptimeStr) ? stats.uptimeStr : "";
-    const uptimeSecs = (stats && stats.uptimeSecs) ? stats.uptimeSecs : 0;
+    const uptimeSecs = (stats && stats.uptimeSecs != null) ? stats.uptimeSecs : 0;
 
     let bootStr = "Continuous system uptime since boot";
     if (uptimeSecs > 0) {

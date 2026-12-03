@@ -69,7 +69,8 @@ PanelWindow {
         Image {
             id: imgA
             anchors.fill: parent
-            fillMode: Image.PreserveAspectCrop
+            fillMode: WallpaperService.qmlFillMode
+            smooth: true
             asynchronous: true
             cache: true
             opacity: 1.0
@@ -82,7 +83,8 @@ PanelWindow {
         Image {
             id: imgB
             anchors.fill: parent
-            fillMode: Image.PreserveAspectCrop
+            fillMode: WallpaperService.qmlFillMode
+            smooth: true
             asynchronous: true
             cache: true
             opacity: 0.0

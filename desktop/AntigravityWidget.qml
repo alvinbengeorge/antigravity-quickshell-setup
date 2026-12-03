@@ -1,32 +1,24 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Wayland
 import "../theme"
 import "../services"
 import "../components"
 
-PanelWindow {
+DraggableWidget {
     id: root
+
+    widgetKey: "antigravity"
+    cardWidth: 320
+    cardPadding: 14
+    cardRadius: 18
+    accentColor: Theme.accentCyan
+    defaultX: 48
+    defaultY: 76
 
     property bool alignLeft: true
 
     visible: !ShellState.liteMode && ShellState.desktopAntigravityVisible
-
-    anchors {
-        top: true
-        left: root.alignLeft
-        right: !root.alignLeft
-    }
-
-    margins {
-        top: 76
-        left: root.alignLeft ? 48 : 0
-        right: !root.alignLeft ? 48 : 0
-    }
-
-    implicitWidth: 320
-    implicitHeight: mainCard.implicitHeight
 
     onImplicitHeightChanged: {
         if (implicitHeight > 100) {
@@ -47,35 +39,10 @@ PanelWindow {
         return desc;
     }
 
-    color: "transparent"
-
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "quickshell:desktop:antigravity"
-    WlrLayershell.layer: WlrLayer.Bottom
-
-    Rectangle {
-        id: mainCard
-        width: 320
-        implicitHeight: contentCol.implicitHeight + 28
-        height: implicitHeight
-        radius: 18
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgSurfaceGlass
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 18
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentCyan
-            showShadow: true
-        }
-
-        ColumnLayout {
-            id: contentCol
-            width: parent.width - 28
-            x: 14
-            y: 14
-            spacing: 10
+    ColumnLayout {
+        id: contentCol
+        width: parent.width
+        spacing: 10
 
             // ── Header ───────────────────────────────────────────────────────
             RowLayout {
@@ -623,4 +590,3 @@ PanelWindow {
             }
         }
     }
-}

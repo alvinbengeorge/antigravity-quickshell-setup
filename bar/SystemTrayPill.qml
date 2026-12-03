@@ -11,7 +11,7 @@ Rectangle {
     id: root
     height: 34
     radius: height / 2
-    color: ShellState.glassEnabled ? "transparent" : Theme.bgPill
+    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill
     border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
     border.width: ShellState.glassEnabled ? 0 : 1
 

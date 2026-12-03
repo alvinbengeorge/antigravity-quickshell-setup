@@ -2,13 +2,20 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Wayland
 import "../theme"
 import "../services"
 import "../components"
 
-PanelWindow {
+DraggableWidget {
     id: root
+
+    widgetKey: "jira"
+    cardWidth: 500
+    cardPadding: 14
+    cardRadius: 18
+    accentColor: Theme.accentSky
+    defaultX: 48
+    defaultY: !ShellState.desktopAntigravityVisible ? 76 : (76 + ShellState.antigravityWidgetHeight + 14)
 
     property bool alignLeft: true
 
@@ -25,31 +32,6 @@ PanelWindow {
     readonly property var inProgressTasks: (JiraService.tasks || []).filter(t => t.category === "in_progress" && !root.isReviewTask(t))
     readonly property var doneTasks:       (JiraService.tasks || []).filter(t => t.category === "done")
 
-    anchors {
-        top: true
-        left: root.alignLeft
-        right: !root.alignLeft
-    }
-
-    margins {
-        top: (!root.alignLeft || !ShellState.desktopAntigravityVisible) ? 76 : (76 + ShellState.antigravityWidgetHeight + 14)
-        left: root.alignLeft ? 48 : 0
-        right: !root.alignLeft ? 48 : 0
-    }
-
-    Behavior on margins.top {
-        NumberAnimation { duration: 250; easing.type: Easing.OutQuad }
-    }
-
-    implicitWidth: 500
-    implicitHeight: mainCard.implicitHeight
-
-    color: "transparent"
-
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "quickshell:desktop:jira"
-    WlrLayershell.layer: WlrLayer.Bottom
-
     // ── Kanban column component ─────────────────────────────────────────────
     component KanbanColumn: Rectangle {
         id: kCol
@@ -61,8 +43,8 @@ PanelWindow {
         property real columnHeight: 420
 
         radius: 10
-        color: ShellState.plasticEnabled ? Qt.rgba(0.12, 0.16, 0.24, 0.35) : Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, 0.6)
-        border.color: ShellState.plasticEnabled ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(kCol.accentColor.r, kCol.accentColor.g, kCol.accentColor.b, 0.25)
+        color: Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, ShellState.plasticEnabled ? 0.54 : 0.88)
+        border.color: Qt.rgba(kCol.accentColor.r, kCol.accentColor.g, kCol.accentColor.b, 0.32)
         border.width: 1
         height: kCol.columnHeight
         Layout.preferredHeight: kCol.columnHeight
@@ -244,28 +226,10 @@ PanelWindow {
         }
     }
 
-    // ── Main card ───────────────────────────────────────────────────────────
-    Rectangle {
-        id: mainCard
-        width: 500
-        implicitHeight: contentCol.implicitHeight + 28
-        radius: 18
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgSurfaceGlass
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 18
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentSky
-            showShadow: true
-        }
-
-        ColumnLayout {
-            id: contentCol
-            anchors.fill: parent
-            anchors.margins: 14
-            spacing: 10
+    ColumnLayout {
+        id: contentCol
+        width: parent.width
+        spacing: 10
 
             // ── Header ──────────────────────────────────────────────────────
             RowLayout {
@@ -510,4 +474,3 @@ PanelWindow {
             }
         }
     }
-}

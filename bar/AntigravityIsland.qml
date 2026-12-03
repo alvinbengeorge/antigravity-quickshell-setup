@@ -9,7 +9,7 @@ Rectangle {
     id: root
     height: 36
     radius: height / 2
-    color: ShellState.glassEnabled ? "transparent" : (
+    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : (
         (!ShellState.liteMode && MediaService.isPlaying)
             ? Qt.tint(Theme.bgPill, Qt.alpha(root.currentMediaAccent, 0.12 + root.liveB0 * 0.10))
             : ((bgMouse.containsMouse || brandMouse.containsMouse) ? Theme.bgHover : Theme.bgPill)

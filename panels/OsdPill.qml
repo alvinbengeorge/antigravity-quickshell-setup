@@ -34,8 +34,10 @@ PanelWindow {
         anchors.fill: parent
         radius: 26
 
-        // Theme-aware glassmorphic styling
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgSurfaceGlass
+        // Smoked dark frosted glass: translucent while keeping icon/text contrast crisp
+        color: ShellState.glassEnabled
+            ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.56)
+            : Theme.bgSurfaceGlass
         border.color: ShellState.glassEnabled ? "transparent" : (OsdService.isMuted ? Qt.alpha(Theme.accentRose, 0.6) : Qt.alpha(OsdService.accentColor, 0.45))
         border.width: ShellState.glassEnabled ? 0 : 1.5
 

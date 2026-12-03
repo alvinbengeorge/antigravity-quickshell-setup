@@ -136,25 +136,22 @@ PanelWindow {
 
                         // Connection Status Pill
                         Rectangle {
+                            id: headerStatusPill
                             height: 18
                             implicitWidth: statusText.implicitWidth + 14
                             radius: 9
-                            color: {
-                                if (WhatsAppService.status === "ready") return Qt.alpha("#25D366", 0.18);
-                                if (WhatsAppService.status === "qr_ready") return Qt.alpha(Theme.accentCyan, 0.2);
-                                if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Qt.alpha(Theme.accentSky, 0.2);
-                                if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Qt.alpha(Theme.accentAmber, 0.2);
-                                if (WhatsAppService.status === "offline" || WhatsAppService.status === "failed" || WhatsAppService.status === "error") return Qt.alpha(Theme.accentRose, 0.2);
-                                return Qt.alpha(Theme.textMuted, 0.2);
-                            }
-                            border.color: {
+
+                            readonly property color statusColor: {
                                 if (WhatsAppService.status === "ready") return "#25D366";
                                 if (WhatsAppService.status === "qr_ready") return Theme.accentCyan;
                                 if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Theme.accentSky;
                                 if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Theme.accentAmber;
-                                if (WhatsAppService.status === "offline" || WhatsAppService.status === "failed" || WhatsAppService.status === "error") return Theme.accentRose;
-                                return Theme.borderDim;
+                                if (WhatsAppService.status === "offline" || WhatsAppService.status === "failed" || WhatsAppService.status === "error" || WhatsAppService.status === "disconnecting") return Theme.accentRose;
+                                return Theme.textMuted;
                             }
+
+                            color: Qt.alpha(statusColor, WhatsAppService.status === "ready" ? 0.18 : 0.2)
+                            border.color: statusColor === Theme.textMuted ? Theme.borderDim : statusColor
                             border.width: 1
 
                             RowLayout {
@@ -165,13 +162,7 @@ PanelWindow {
                                     width: 5
                                     height: 5
                                     radius: 2.5
-                                    color: {
-                                        if (WhatsAppService.status === "ready") return "#25D366";
-                                        if (WhatsAppService.status === "qr_ready") return Theme.accentCyan;
-                                        if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Theme.accentSky;
-                                        if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Theme.accentAmber;
-                                        return Theme.accentRose;
-                                    }
+                                    color: headerStatusPill.statusColor
                                 }
 
                                 Text {
@@ -189,13 +180,7 @@ PanelWindow {
                                     font.family: Theme.fontMono
                                     font.pixelSize: 9
                                     font.bold: true
-                                    color: {
-                                        if (WhatsAppService.status === "ready") return "#25D366";
-                                        if (WhatsAppService.status === "qr_ready") return Theme.accentCyan;
-                                        if (WhatsAppService.status === "reconnecting" || WhatsAppService.status === "initializing" || WhatsAppService.status === "starting" || WhatsAppService.status === "loading") return Theme.accentSky;
-                                        if (WhatsAppService.status === "disconnected" || WhatsAppService.status === "stopped") return Theme.accentAmber;
-                                        return Theme.accentRose;
-                                    }
+                                    color: headerStatusPill.statusColor
                                 }
                             }
                         }
@@ -338,7 +323,7 @@ PanelWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 8
-                visible: WhatsAppService.status === "ready"
+                visible: WhatsAppService.status === "ready" || WhatsAppService.status === "disconnecting"
 
                 // Search Bar
                 Rectangle {
@@ -668,6 +653,7 @@ PanelWindow {
                     border.color: "#25D366"
                     border.width: 1
                     opacity: fallback1.isConnecting ? 0.65 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
 
                     RowLayout {
                         anchors.centerIn: parent
