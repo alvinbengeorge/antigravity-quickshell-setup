@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import "../theme"
 import "../services"
 import "../components"
@@ -34,16 +35,36 @@ PanelWindow {
             activeWorkspaceFilter = "all";
             selectedIndex = 0;
             WindowService.refresh();
+            Hyprland.refreshToplevels();
             Qt.callLater(() => searchInput.forceActiveFocus());
         }
+    }
+
+    function findWaylandToplevel(address) {
+        if (!address) return null;
+        const cleanAddr = String(address).toLowerCase().replace(/^0x/, "");
+        const list = Hyprland.toplevels.values || [];
+        for (let i = 0; i < list.length; i++) {
+            const tl = list[i];
+            if (!tl) continue;
+            const tlAddr = String(tl.address || "").toLowerCase().replace(/^0x/, "");
+            if (tlAddr === cleanAddr) {
+                return tl.wayland || null;
+            }
+        }
+        return null;
     }
 
     function getWorkspaces() {
         const list = WindowService.windows || [];
         const wss = ["all"];
+        const seen = {};
         for (let i = 0; i < list.length; i++) {
-            const ws = String(list[i].workspace_id || "1");
-            if (!wss.includes(ws)) wss.push(ws);
+            const ws = String(list[i].workspace_id !== undefined ? list[i].workspace_id : "1");
+            if (!seen[ws] && Number(ws) > 0) {
+                seen[ws] = true;
+                wss.push(ws);
+            }
         }
         return wss;
     }
@@ -58,8 +79,9 @@ PanelWindow {
             if (q.length > 0) {
                 const title = (w.title || "").toLowerCase();
                 const cls = (w.class || "").toLowerCase();
+                const cat = (w.category_label || "").toLowerCase();
                 const ws = String(w.workspace_id || "");
-                return title.includes(q) || cls.includes(q) || ws.includes(q);
+                return title.includes(q) || cls.includes(q) || cat.includes(q) || ws.includes(q);
             }
             return true;
         });
@@ -95,6 +117,12 @@ PanelWindow {
         }
     }
 
+    function moveSelection(delta) {
+        const len = filteredWindows.length;
+        if (len <= 0) return;
+        selectedIndex = (selectedIndex + delta + len) % len;
+    }
+
     // ── Backdrop Dimmer ─────────────────────────────────────────────────────
     MouseArea {
         anchors.fill: parent
@@ -103,248 +131,181 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.72
+            opacity: switcherWindow.visible ? 0.56 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 
-    // ── Main Glassmorphic Modal Card ────────────────────────────────────────
-    Rectangle {
-        id: card
-        width: 960
-        height: 620
-        anchors.centerIn: parent
-        radius: 20
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 20
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentCyan
-            showShadow: true
-        }
-        clip: true
-
+    // ── Floating Stage (No outer box — directly over dimmed desktop) ─────────
+    Item {
+        id: stageRoot
+        anchors.fill: parent
         focus: true
 
-        Keys.onEscapePressed: ShellState.windowSwitcherOpen = false
-        Keys.onReturnPressed: jumpToSelected()
+        Keys.onEscapePressed: {
+            if (searchInput.text !== "") searchInput.text = "";
+            else ShellState.windowSwitcherOpen = false;
+        }
+        Keys.onReturnPressed: switcherWindow.jumpToSelected()
+        Keys.onDeletePressed: switcherWindow.closeSelected()
         Keys.onTabPressed: event => {
             event.accepted = true;
-            if (filteredWindows.length > 0) {
-                selectedIndex = (selectedIndex + 1) % filteredWindows.length;
-            }
+            switcherWindow.moveSelection(1);
         }
         Keys.onBacktabPressed: event => {
             event.accepted = true;
-            if (filteredWindows.length > 0) {
-                selectedIndex = (selectedIndex - 1 + filteredWindows.length) % filteredWindows.length;
-            }
+            switcherWindow.moveSelection(-1);
         }
-        Keys.onRightPressed: {
-            if (filteredWindows.length > 0) {
-                selectedIndex = (selectedIndex + 1) % filteredWindows.length;
-            }
-        }
-        Keys.onLeftPressed: {
-            if (filteredWindows.length > 0) {
-                selectedIndex = (selectedIndex - 1 + filteredWindows.length) % filteredWindows.length;
-            }
-        }
-        Keys.onDownPressed: {
-            if (filteredWindows.length > 0) {
-                selectedIndex = Math.min(filteredWindows.length - 1, selectedIndex + 3);
-            }
-        }
-        Keys.onUpPressed: {
-            if (filteredWindows.length > 0) {
-                selectedIndex = Math.max(0, selectedIndex - 3);
-            }
-        }
-        Keys.onDeletePressed: closeSelected()
+        Keys.onRightPressed: switcherWindow.moveSelection(1)
+        Keys.onLeftPressed: switcherWindow.moveSelection(-1)
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {}
-        }
+        // ── Floating Top Pill Bar (matches reference screenshot) ────────────
+        Rectangle {
+            id: topPillBar
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: carouselViewport.top
+            anchors.bottomMargin: 22
+            height: 44
+            radius: 22
+            implicitWidth: Math.min(parent.width - 64, topBarRow.implicitWidth + 24)
+            color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.65) : Theme.bgModal
+            border.color: Qt.rgba(1, 1, 1, 0.16)
+            border.width: 1
 
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+            LiquidGlassSurface {
+                radius: 22
+                visible: ShellState.glassEnabled
+                accentColor: Theme.accentCyan
+                showShadow: true
+            }
 
-            // ── Header Bar ──────────────────────────────────────────────────
             RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
+                id: topBarRow
+                anchors.centerIn: parent
+                spacing: 8
 
-                // Icon Box
-                Rectangle {
-                    width: 40
-                    height: 40
-                    radius: 12
-                    color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.15)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentSky
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 12
-                        visible: ShellState.plasticEnabled
-                        accentColor: Theme.accentSky
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "layers"
-                        size: 20
-                        color: Theme.accentSky
-                    }
+                // Stage icon
+                Text {
+                    text: "󱂬"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 15
+                    color: Theme.accentCyan
+                    Layout.leftMargin: 4
+                    Layout.rightMargin: 2
                 }
 
-                // Title & Subtitle
-                ColumnLayout {
-                    spacing: 2
-                    Layout.fillWidth: true
-
-                    RowLayout {
-                        spacing: 8
+                // Workspace Filter Pills
+                Repeater {
+                    model: switcherWindow.getWorkspaces()
+                    delegate: Rectangle {
+                        required property string modelData
+                        readonly property bool active: switcherWindow.activeWorkspaceFilter === modelData
+                        height: 28
+                        radius: 14
+                        implicitWidth: wsLabel.implicitWidth + 18
+                        color: active ? Qt.rgba(1, 1, 1, 0.16) : (wsHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                        border.color: active ? Qt.rgba(1, 1, 1, 0.75) : "transparent"
+                        border.width: active ? 1.5 : 0
 
                         Text {
-                            text: "MISSION CONTROL & WINDOW SWITCHER"
+                            id: wsLabel
+                            anchors.centerIn: parent
+                            text: modelData === "all" ? "All" : `WS ${modelData}`
                             font.family: Theme.fontFamily
-                            font.pixelSize: 14
-                            font.bold: true
-                            color: Theme.textPrimary
+                            font.pixelSize: 12
+                            font.bold: active
+                            color: active ? Theme.textPrimary : Theme.textSecondary
                         }
 
-                        Rectangle {
-                            height: 18
-                            implicitWidth: winBadgeText.implicitWidth + 10
-                            radius: 9
-                            color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.15)
-                            border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentSky
-                            border.width: ShellState.plasticEnabled ? 0 : 1
-
-                            LiquidGlassSurface {
-                                radius: 9
-                                visible: ShellState.plasticEnabled
-                                accentColor: Theme.accentSky
-                                showShadow: false
-                            }
-
-                            Text {
-                                id: winBadgeText
-                                anchors.centerIn: parent
-                                text: "SUPER + TAB"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 8
-                                font.bold: true
-                                color: Theme.accentSky
+                        MouseArea {
+                            id: wsHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                switcherWindow.activeWorkspaceFilter = modelData;
+                                switcherWindow.selectedIndex = 0;
                             }
                         }
-                    }
-
-                    Text {
-                        text: (WindowService.windows.length || 0) + " open application windows across your monitors"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        color: Theme.textMuted
                     }
                 }
 
-                // Keyboard shortcuts hint pill
+                // Divider
                 Rectangle {
-                    height: 26
-                    implicitWidth: hintRow.implicitWidth + 16
-                    radius: 13
-                    color: ShellState.plasticEnabled ? "transparent" : Theme.bgPill
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                    border.width: ShellState.plasticEnabled ? 0 : 1
+                    width: 1
+                    height: 18
+                    color: Qt.rgba(1, 1, 1, 0.16)
+                    Layout.leftMargin: 2
+                    Layout.rightMargin: 2
+                }
 
-                    LiquidGlassSurface {
-                        radius: 13
-                        visible: ShellState.plasticEnabled
-                        accentColor: Theme.borderDim
-                        showShadow: false
-                    }
+                // Inline Search Input
+                Rectangle {
+                    width: 170
+                    height: 28
+                    radius: 14
+                    color: Qt.rgba(0, 0, 0, 0.35)
+                    border.color: searchInput.activeFocus ? Theme.accentCyan : Qt.rgba(1, 1, 1, 0.12)
+                    border.width: 1
 
                     RowLayout {
-                        id: hintRow
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
                         spacing: 6
-
-                        Text {
-                            text: "⌨ Tab / ↑↓ to cycle  •  Enter to focus  •  Del to close"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
-                            color: Theme.textSecondary
+                        Text { text: "󰍉"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.textMuted }
+                        TextInput {
+                            id: searchInput
+                            Layout.fillWidth: true
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            clip: true
+                            onTextChanged: switcherWindow.selectedIndex = 0
+                            Keys.onEscapePressed: {
+                                if (text !== "") text = "";
+                                else ShellState.windowSwitcherOpen = false;
+                            }
+                            Keys.onReturnPressed: switcherWindow.jumpToSelected()
+                            Keys.onTabPressed: event => {
+                                event.accepted = true;
+                                switcherWindow.moveSelection(1);
+                            }
+                            Keys.onBacktabPressed: event => {
+                                event.accepted = true;
+                                switcherWindow.moveSelection(-1);
+                            }
+                            Keys.onRightPressed: event => {
+                                if (text === "") { event.accepted = true; switcherWindow.moveSelection(1); }
+                            }
+                            Keys.onLeftPressed: event => {
+                                if (text === "") { event.accepted = true; switcherWindow.moveSelection(-1); }
+                            }
+                            Text {
+                                anchors.fill: parent
+                                text: "Search..."
+                                color: Theme.textMuted
+                                font: parent.font
+                                visible: parent.text === ""
+                            }
                         }
                     }
                 }
 
-                // Refresh Button
+                // Close button
                 Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (refreshWinMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled && refreshWinMouse.containsMouse
-                        accentColor: Theme.accentSky
-                        hovered: refreshWinMouse.containsMouse
-                        pressed: refreshWinMouse.pressed
-                        showShadow: false
-                    }
-
-                    Icon {
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: closePillHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.28) : "transparent"
+                    Text {
                         anchors.centerIn: parent
-                        name: "refresh-cw"
-                        size: 13
-                        color: refreshWinMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        text: "✕"
+                        font.pixelSize: 11
+                        color: Theme.textSecondary
                     }
-
                     MouseArea {
-                        id: refreshWinMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: WindowService.refresh()
-                    }
-                }
-
-                // Close Button
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (closeWinMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : (closeWinMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled && closeWinMouse.containsMouse
-                        accentColor: Theme.accentRose
-                        hovered: closeWinMouse.containsMouse
-                        pressed: closeWinMouse.pressed
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "x"
-                        size: 13
-                        color: closeWinMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: closeWinMouse
+                        id: closePillHover
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -352,443 +313,280 @@ PanelWindow {
                     }
                 }
             }
+        }
 
-            // Divider
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: Theme.borderDim
+        // ── Horizontal Accordion / Coverflow Strip ──────────────────────────
+        Item {
+            id: carouselViewport
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 16
+            width: parent.width - 80
+            height: 410
+
+            readonly property int sliceW: 72
+            readonly property int centerW: 540
+            readonly property int gap: 10
+            readonly property int count: switcherWindow.filteredWindows.length
+
+            // Compute X position of item `idx` so `selectedIndex` stays centered!
+            function xForIndex(idx) {
+                const centerStart = (width - centerW) / 2;
+                if (idx === switcherWindow.selectedIndex) {
+                    return centerStart;
+                } else if (idx < switcherWindow.selectedIndex) {
+                    const dist = switcherWindow.selectedIndex - idx;
+                    return centerStart - dist * (sliceW + gap);
+                } else {
+                    const dist = idx - switcherWindow.selectedIndex;
+                    return centerStart + centerW + gap + (dist - 1) * (sliceW + gap);
+                }
             }
 
-            // ── Workspaces & Search Row ─────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
+            // Empty state
+            Text {
+                anchors.centerIn: parent
+                visible: carouselViewport.count === 0
+                text: "No matching windows"
+                font.family: Theme.fontFamily
+                font.pixelSize: 15
+                color: Theme.textMuted
+            }
 
-                // Workspace filter chips
-                RowLayout {
-                    spacing: 5
+            Repeater {
+                model: switcherWindow.filteredWindows
+                delegate: Item {
+                    id: sliceContainer
+                    required property var modelData
+                    required property int index
 
-                    Repeater {
-                        model: switcherWindow.getWorkspaces()
+                    readonly property bool isSelected: switcherWindow.selectedIndex === index
+                    readonly property int dist: Math.abs(index - switcherWindow.selectedIndex)
+                    readonly property color winAccent: modelData.accent_color ? modelData.accent_color : Theme.accentCyan
+                    readonly property var waylandToplevel: switcherWindow.findWaylandToplevel(modelData.address)
 
-                        delegate: Rectangle {
-                            id: wsChipItem
-                            required property string modelData
-                            height: 26
-                            implicitWidth: wsChipText.implicitWidth + 14
-                            radius: 13
-                            readonly property bool isActive: activeWorkspaceFilter === modelData
-                            color: ShellState.plasticEnabled
-                                ? "transparent"
-                                : (isActive ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.25) : (wsChipMouse.containsMouse ? Theme.bgHover : Theme.bgPill))
-                            border.color: ShellState.plasticEnabled
-                                ? "transparent"
-                                : (isActive ? Theme.accentSky : Theme.borderDim)
-                            border.width: ShellState.plasticEnabled ? 0 : 1
+                    width: isSelected ? carouselViewport.centerW : carouselViewport.sliceW
+                    height: isSelected ? 396 : Math.max(270, 356 - dist * 16)
+                    x: carouselViewport.xForIndex(index)
+                    anchors.verticalCenter: parent.verticalCenter
+                    z: isSelected ? 20 : (15 - Math.min(14, dist))
 
-                            LiquidGlassSurface {
-                                radius: 13
-                                visible: ShellState.plasticEnabled && (wsChipItem.isActive || wsChipMouse.containsMouse)
-                                accentColor: Theme.accentSky
-                                hovered: wsChipMouse.containsMouse
-                                pressed: wsChipMouse.pressed
-                                showShadow: false
+                    opacity: isSelected ? 1.0 : Math.max(0.18, 0.92 - dist * 0.14)
+                    visible: x + width > -120 && x < carouselViewport.width + 120
+
+                    Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                    // Outer Glow for Selected Center Card
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width + 14
+                        height: parent.height + 14
+                        radius: 24
+                        visible: isSelected
+                        color: winAccent
+                        opacity: 0.16
+                    }
+
+                    // Card / Slice Surface
+                    Rectangle {
+                        id: sliceCard
+                        anchors.fill: parent
+                        radius: isSelected ? 18 : 14
+                        color: Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.85)
+                        border.color: isSelected
+                            ? Qt.rgba(1, 1, 1, 0.85)
+                            : (sliceHover.containsMouse ? Qt.rgba(1, 1, 1, 0.4) : Qt.rgba(1, 1, 1, 0.14))
+                        border.width: isSelected ? 2 : 1
+                        clip: true
+
+                        // Fallback gradient + glyph if ScreencopyView has no frame yet
+                        Rectangle {
+                            anchors.fill: parent
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.22) }
+                                GradientStop { position: 1.0; color: Qt.rgba(0.05, 0.07, 0.11, 0.96) }
                             }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 13
-                                visible: ShellState.plasticEnabled && !wsChipItem.isActive && !wsChipMouse.containsMouse
-                                color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                                border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                                border.width: 1
-                            }
-
                             Text {
-                                id: wsChipText
                                 anchors.centerIn: parent
-                                text: modelData === "all" ? "All Displays" : ("Workspace " + modelData)
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.bold: wsChipItem.isActive
-                                color: wsChipItem.isActive ? Theme.accentSky : Theme.textMuted
+                                text: modelData.glyph || "🪟"
+                                font.pixelSize: isSelected ? 54 : 26
+                                opacity: 0.55
                             }
+                        }
 
+                        // LIVE WINDOW PREVIEW (ScreencopyView)
+                        ScreencopyView {
+                            id: livePreview
+                            anchors.centerIn: parent
+                            width: isSelected ? parent.width : Math.max(parent.width, 320)
+                            height: parent.height
+                            captureSource: sliceContainer.waylandToplevel
+                            live: switcherWindow.visible && sliceContainer.visible
+                            paintCursor: false
+                            visible: captureSource !== null
+                        }
+
+                        // Bottom gradient overlay for legibility
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: isSelected ? 110 : 72
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "transparent" }
+                                GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.55) }
+                                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.90) }
+                            }
+                        }
+
+                        // Top-right Close button (only on expanded center card)
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 12
+                            width: 28
+                            height: 28
+                            radius: 14
+                            visible: isSelected
+                            color: killHover.containsMouse ? Qt.rgba(1, 0.3, 0.3, 0.85) : Qt.rgba(0, 0, 0, 0.55)
+                            border.color: Qt.rgba(1, 1, 1, 0.2)
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                font.pixelSize: 11
+                                color: "#ffffff"
+                            }
                             MouseArea {
-                                id: wsChipMouse
+                                id: killHover
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    activeWorkspaceFilter = modelData;
-                                    selectedIndex = 0;
+                                onClicked: mouse => {
+                                    mouse.accepted = true;
+                                    WindowService.closeWindow(modelData.address);
                                 }
                             }
                         }
-                    }
-                }
 
-                Item { Layout.fillWidth: true }
-
-                // Search field
-                Rectangle {
-                    height: 32
-                    implicitWidth: 250
-                    radius: 16
-                    color: ShellState.plasticEnabled ? "transparent" : Theme.bgPill
-                    border.color: ShellState.plasticEnabled ? "transparent" : (searchInput.activeFocus ? Theme.accentSky : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 16
-                        visible: ShellState.plasticEnabled
-                        accentColor: searchInput.activeFocus ? Theme.accentSky : Theme.borderDim
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 6
-
-                        Icon {
-                            name: "search"
-                            size: 13
-                            color: Theme.textMuted
-                        }
-
-                        TextInput {
-                            id: searchInput
-                            Layout.fillWidth: true
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textPrimary
-                            selectByMouse: true
-                            clip: true
-
-                            onTextChanged: selectedIndex = 0
-
-                            Text {
-                                anchors.fill: parent
-                                text: "Type to filter windows..."
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.textMuted
-                                opacity: 0.6
-                                visible: !searchInput.text && !searchInput.activeFocus
+                        // Expanded Center Card Info Overlay
+                        RowLayout {
+                            visible: isSelected
+                            anchors {
+                                bottom: parent.bottom
+                                left: parent.left
+                                right: parent.right
+                                margins: 16
                             }
-                        }
+                            spacing: 12
 
-                        Icon {
-                            name: "x"
-                            size: 11
-                            color: Theme.textMuted
-                            visible: searchInput.text.length > 0
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: searchInput.text = ""
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Window Grid View ────────────────────────────────────────────
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-
-                GridView {
-                    id: winGrid
-                    anchors.fill: parent
-                    cellWidth: 300
-                    cellHeight: 145
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    model: switcherWindow.filteredWindows
-
-                    ScrollBar.vertical: ScrollBar {
-                        policy: winGrid.contentHeight > winGrid.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-                    }
-
-                    // Empty placeholder
-                    Item {
-                        anchors.fill: parent
-                        visible: winGrid.count === 0 && !WindowService.loading
-
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 8
-
-                            Icon {
-                                name: "layers"
-                                size: 36
-                                color: Theme.accentSky
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-
-                            Text {
-                                text: searchInput.text ? "No windows matching '" + searchInput.text + "'" : "No active windows"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: Theme.textMuted
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-                        }
-                    }
-
-                    delegate: Item {
-                        required property var modelData
-                        required property int index
-
-                        width: winGrid.cellWidth
-                        height: winGrid.cellHeight
-
-                        Rectangle {
-                            id: wCard
-                            anchors.fill: parent
-                            anchors.margins: 5
-                            radius: 14
-                            readonly property bool isSelected: index === selectedIndex
-                            readonly property bool isHovered: wMouse.containsMouse
-
-                            color: ShellState.plasticEnabled
-                                ? "transparent"
-                                : ((isSelected || isHovered) ? Theme.bgHover : Theme.bgCard)
-                            border.color: ShellState.plasticEnabled
-                                ? "transparent"
-                                : (isSelected ? Theme.accentSky : (isHovered ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.4) : Theme.borderDim))
-                            border.width: ShellState.plasticEnabled ? 0 : (isSelected ? 1.5 : 1)
-
-                            // 3D Optical Plastic Surface for selected or hovered window card
-                            LiquidGlassSurface {
-                                radius: 14
-                                visible: ShellState.plasticEnabled && (wCard.isSelected || wCard.isHovered)
-                                accentColor: wCard.isSelected ? Theme.accentSky : (modelData.accent_color || Theme.accentSky)
-                                hovered: wCard.isHovered
-                                pressed: wMouse.pressed
-                                showShadow: false
-                            }
-
-                            // Subtle translucent acrylic body for unselected idle cards in plastic mode
                             Rectangle {
-                                anchors.fill: parent
-                                radius: 14
-                                visible: ShellState.plasticEnabled && !wCard.isSelected && !wCard.isHovered
-                                color: Qt.rgba(0.12, 0.17, 0.26, 0.32)
-                                border.color: Qt.rgba(1.0, 1.0, 1.0, 0.10)
+                                width: 38
+                                height: 38
+                                radius: 11
+                                color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.25)
+                                border.color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.6)
                                 border.width: 1
-                            }
-
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                            Behavior on border.color { ColorAnimation { duration: 120 } }
-
-                            // Left status strip
-                            Rectangle {
-                                width: 4
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                anchors.left: parent.left
-                                anchors.topMargin: 8
-                                anchors.bottomMargin: 8
-                                radius: 2
-                                color: modelData.accent_color || Theme.accentSky
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.glyph || "🪟"
+                                    font.pixelSize: 18
+                                }
                             }
 
                             ColumnLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 12
-                                anchors.topMargin: 10
-                                anchors.bottomMargin: 10
-                                spacing: 6
-
-                                // Header row: App Glyph, Category Badge, Workspace, Close
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-
-                                    Text {
-                                        text: modelData.glyph || "🪟"
-                                        font.pixelSize: 14
-                                    }
-
-                                    Rectangle {
-                                        height: 16
-                                        implicitWidth: catBadgeText.implicitWidth + 8
-                                        radius: 4
-                                        color: Qt.rgba(
-                                            (modelData.accent_color ? Qt.color(modelData.accent_color).r : Theme.accentSky.r),
-                                            (modelData.accent_color ? Qt.color(modelData.accent_color).g : Theme.accentSky.g),
-                                            (modelData.accent_color ? Qt.color(modelData.accent_color).b : Theme.accentSky.b),
-                                            0.18
-                                        )
-
-                                        Text {
-                                            id: catBadgeText
-                                            anchors.centerIn: parent
-                                            text: modelData.category_label || "APP"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: modelData.accent_color || Theme.accentSky
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        height: 16
-                                        implicitWidth: wsText.implicitWidth + 8
-                                        radius: 4
-                                        color: Theme.bgPill
-
-                                        Text {
-                                            id: wsText
-                                            anchors.centerIn: parent
-                                            text: "WS " + (modelData.workspace_id || "1")
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: Theme.textMuted
-                                        }
-                                    }
-
-                                    Item { Layout.fillWidth: true }
-
-                                    // Active window indicator dot
-                                    Rectangle {
-                                        visible: !!modelData.is_active
-                                        height: 16
-                                        implicitWidth: focusedDotText.implicitWidth + 8
-                                        radius: 8
-                                        color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.15)
-                                        border.color: Theme.accentEmerald
-                                        border.width: 0.5
-
-                                        Text {
-                                            id: focusedDotText
-                                            anchors.centerIn: parent
-                                            text: "● FOCUSED"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 7
-                                            font.bold: true
-                                            color: Theme.accentEmerald
-                                        }
-                                    }
-
-                                    // Close window button (Plastic Gem)
-                                    Item {
-                                        width: 18
-                                        height: 18
-
-                                        LiquidGlassSurface {
-                                            radius: 9
-                                            visible: ShellState.plasticEnabled && wCloseMouse.containsMouse
-                                            accentColor: Theme.accentRose
-                                            hovered: wCloseMouse.containsMouse
-                                            pressed: wCloseMouse.pressed
-                                            showShadow: false
-                                        }
-
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            radius: 9
-                                            visible: !ShellState.plasticEnabled
-                                            color: wCloseMouse.containsMouse ? Theme.accentRose : Theme.bgPill
-                                        }
-
-                                        Icon {
-                                            anchors.centerIn: parent
-                                            name: "x"
-                                            size: 9
-                                            color: wCloseMouse.containsMouse ? "#FFFFFF" : Theme.textMuted
-                                        }
-
-                                        MouseArea {
-                                            id: wCloseMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: WindowService.closeWindow(modelData.address)
-                                        }
-                                    }
-                                }
-
-                                // Middle: Window Title
+                                Layout.fillWidth: true
+                                spacing: 2
                                 Text {
                                     Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    text: modelData.title || "Window"
+                                    text: modelData.title || "Untitled Window"
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: 14
                                     font.bold: true
-                                    color: (index === selectedIndex || wMouse.containsMouse) ? Theme.textPrimary : Theme.textSecondary
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
+                                    color: "#ffffff"
                                     elide: Text.ElideRight
                                 }
-
-                                // Footer row: Process Class & Geometry
                                 RowLayout {
-                                    Layout.fillWidth: true
                                     spacing: 8
-
                                     Text {
-                                        text: modelData.class || ""
+                                        text: modelData.category_label || modelData.class || "APP"
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 8
-                                        color: Theme.textMuted
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: winAccent
                                     }
-
                                     Text {
-                                        text: (modelData.size ? (modelData.size[0] + "×" + modelData.size[1]) : "")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
+                                        text: "•"
                                         color: Theme.textMuted
+                                        font.pixelSize: 10
+                                    }
+                                    Text {
+                                        text: modelData.workspace_id < 0 ? "Scratchpad" : `Workspace ${modelData.workspace_id}`
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        color: Theme.textSecondary
                                     }
                                 }
                             }
 
-                            MouseArea {
-                                id: wMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    selectedIndex = index;
-                                    ShellState.windowSwitcherOpen = false;
-                                    WindowService.focusWindow(modelData.address);
+                            Rectangle {
+                                height: 28
+                                radius: 14
+                                implicitWidth: focusHintTxt.implicitWidth + 20
+                                color: Qt.rgba(1, 1, 1, 0.16)
+                                border.color: Qt.rgba(1, 1, 1, 0.35)
+                                border.width: 1
+                                Text {
+                                    id: focusHintTxt
+                                    anchors.centerIn: parent
+                                    text: "↵ Focus"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: "#ffffff"
+                                }
+                            }
+                        }
+
+                        // Collapsed Side Slice Badge
+                        ColumnLayout {
+                            visible: !isSelected
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottomMargin: 12
+                            spacing: 4
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: modelData.glyph || "🪟"
+                                font.pixelSize: 16
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: modelData.workspace_id < 0 ? "SP" : `W${modelData.workspace_id}`
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.textSecondary
+                            }
+                        }
+
+                        MouseArea {
+                            id: sliceHover
+                            anchors.fill: parent
+                            z: -1
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (isSelected) {
+                                    switcherWindow.jumpToSelected();
+                                } else {
+                                    switcherWindow.selectedIndex = index;
                                 }
                             }
                         }
                     }
-                }
-            }
-
-            // ── Footer Bar ──────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Text {
-                    text: "Press Tab to cycle next  •  Shift+Tab for previous  •  Enter to jump"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    color: Theme.textMuted
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Text {
-                    text: "SUPER + TAB to toggle  •  ESC to cancel"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    color: Theme.textMuted
                 }
             }
         }

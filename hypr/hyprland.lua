@@ -6,19 +6,19 @@
 ------------------
 ---- MONITORS ----
 ------------------
--- Left (Integrated Laptop Display @ 60Hz):
+-- eDP-1 (1920x1080@60.06 @ 1920x0):
 hl.monitor({
     output   = "eDP-1",
     mode     = "1920x1080@60.06",
-    position = "0x0",
+    position = "1920x0",
     scale    = 1,
 })
 
--- Right (External Monitor @ 60Hz):
+-- HDMI-A-1 (1920x1080@100.00 @ 0x0):
 hl.monitor({
     output   = "HDMI-A-1",
-    mode     = "1920x1080@60",
-    position = "1920x0",
+    mode     = "1920x1080@100.00",
+    position = "0x0",
     scale    = 1,
 })
 
@@ -199,7 +199,7 @@ hl.window_rule({
 -- Quickshell Compositor Blur Rules (Panels, Dialogs & Modals only; TopBar & OSD remain pure transparent)
 hl.layer_rule({
     blur = true,
-    match = { namespace = "quickshell:(session|antigravity:hud|clipboard|wallpapertheme|docker|runner|windowswitcher|whatsapp|systemmonitor|controlcenter|omnibar|notifications)" }
+    match = { namespace = "quickshell:(session|antigravity:hud|clipboard|wallpapertheme|displaysettings|shortcuts|docker|runner|windowswitcher|whatsapp|systemmonitor|controlcenter|omnibar|notifications)" }
 })
 
 ---------------------
@@ -230,6 +230,8 @@ hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("qs -c antigravity ipc call antigravi
 hl.bind(mainMod .. " + X", hl.dsp.exec_cmd("qs -c antigravity ipc call session toggle"))
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("qs -c antigravity ipc call clipboard toggle"))
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("qs -c antigravity ipc call wallpaperTheme toggle"))
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd("qs -c antigravity ipc call displaySettings toggle"))
+hl.bind(mainMod .. " + SHIFT + slash", hl.dsp.exec_cmd("qs -c antigravity ipc call shortcuts toggle"))
 hl.bind(mainMod .. " + Period", hl.dsp.exec_cmd("qs -c antigravity ipc call search toggle"))
 hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("qs -c antigravity ipc call antigravity toggle"))
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock"))

@@ -13,12 +13,6 @@ PanelWindow {
     visible: ShellState.wallpaperThemeDialogOpen
     color: "transparent"
 
-    onVisibleChanged: {
-        if (visible) {
-            HyprshadeService.refresh();
-        }
-    }
-
     anchors {
         top: true
         bottom: true
@@ -31,17 +25,131 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.wallpaperThemeDialogOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    property string activeTab: ShellState.wallpaperThemeTab || "wallpapers"
-    onActiveTabChanged: {
-        if (ShellState.wallpaperThemeTab !== activeTab) {
-            ShellState.wallpaperThemeTab = activeTab;
+    // 0 = Top Settings Pill Bar | 1 = Wallpapers | 2 = Themes | 3 = Shaders
+    property int activeFloor: 1
+    property int settingIndex: 0
+    property int wallpaperIndex: 0
+    property int themeIndex: 0
+    property int shaderIndex: 0
+
+    readonly property var shaderItems: {
+        const list = ["off"];
+        const s = HyprshadeService.shaders || [];
+        for (let i = 0; i < s.length; i++) list.push(s[i]);
+        return list;
+    }
+
+    function syncIndicesFromState() {
+        // Sync wallpaper index
+        const wps = WallpaperService.wallpapers || [];
+        const curWp = WallpaperService.currentWallpaper || "";
+        const curName = curWp.split("/").pop();
+        let wpIdx = wps.indexOf(curWp);
+        if (wpIdx === -1) wpIdx = wps.indexOf(curName);
+        if (wpIdx !== -1) wallpaperIndex = wpIdx;
+        else if (wallpaperIndex >= wps.length) wallpaperIndex = 0;
+
+        // Sync theme index
+        const tks = Theme.themeKeys || [];
+        const tIdx = tks.indexOf(Theme.currentThemeKey);
+        if (tIdx !== -1) themeIndex = tIdx;
+        else if (themeIndex >= tks.length) themeIndex = 0;
+
+        // Sync shader index
+        const curShader = HyprshadeService.activeShader || "";
+        if (!curShader) {
+            shaderIndex = 0;
+        } else {
+            const sIdx = shaderItems.indexOf(curShader);
+            shaderIndex = sIdx !== -1 ? sIdx : 0;
         }
     }
-    property bool showThemeCreator: false
-    property string customThemeName: ""
-    property string selectedPrimaryAccent: "#38BDF8"
-    property string selectedSecondaryAccent: "#A78BFA"
-    property string selectedBaseTone: "#090D14"
+
+    onVisibleChanged: {
+        if (visible) {
+            HyprshadeService.refresh();
+            if (ShellState.wallpaperThemeTab === "themes") activeFloor = 2;
+            else if (ShellState.wallpaperThemeTab === "shaders") activeFloor = 3;
+            else activeFloor = 1;
+            syncIndicesFromState();
+            stageFocus.forceActiveFocus();
+        }
+    }
+
+    function cycleFitMode() {
+        const modes = ["fit", "fill", "stretch"];
+        const cur = WallpaperService.fitMode || "fit";
+        const idx = modes.indexOf(cur);
+        WallpaperService.setFitMode(modes[(idx + 1) % modes.length]);
+    }
+
+    function cycleFontPreset() {
+        const presets = ["cupertino", "nordic", "material"];
+        const cur = ShellState.fontPreset || "cupertino";
+        const idx = presets.indexOf(cur);
+        const next = presets[(idx + 1) % presets.length];
+        ShellState.fontPreset = next;
+        Theme.fontPreset = next;
+    }
+
+    function fontLabel(id) {
+        if (id === "nordic") return "Nordic";
+        if (id === "material") return "Material";
+        return "Cupertino";
+    }
+
+    function fitLabel(id) {
+        if (id === "fill") return "Fill";
+        if (id === "stretch") return "Stretch";
+        return "Fit";
+    }
+
+    function activateCurrentFloorItem() {
+        if (activeFloor === 0) {
+            if (settingIndex === 0) Theme.toggleFromWallpaper(WallpaperService.currentWallpaper);
+            else if (settingIndex === 1) WallpaperService.toggleGradient();
+            else if (settingIndex === 2) ShellState.toggleSkybox();
+            else if (settingIndex === 3) cycleFitMode();
+            else if (settingIndex === 4) cycleFontPreset();
+        } else if (activeFloor === 1) {
+            const wps = WallpaperService.wallpapers || [];
+            if (wps.length > 0 && wallpaperIndex >= 0 && wallpaperIndex < wps.length) {
+                const entry = wps[wallpaperIndex];
+                const fullPath = entry.indexOf("/") === 0 ? entry : (WallpaperService.wallpaperDir + "/" + entry);
+                WallpaperService.setWallpaper(fullPath);
+            }
+        } else if (activeFloor === 2) {
+            const tks = Theme.themeKeys || [];
+            if (tks.length > 0 && themeIndex >= 0 && themeIndex < tks.length) {
+                Theme.setTheme(tks[themeIndex]);
+            }
+        } else if (activeFloor === 3) {
+            const sh = shaderItems;
+            if (sh.length > 0 && shaderIndex >= 0 && shaderIndex < sh.length) {
+                if (sh[shaderIndex] === "off") HyprshadeService.turnOff();
+                else HyprshadeService.setShader(sh[shaderIndex]);
+            }
+        }
+    }
+
+    function moveHorizontal(delta) {
+        if (activeFloor === 0) {
+            settingIndex = (settingIndex + delta + 5) % 5;
+        } else if (activeFloor === 1) {
+            const len = (WallpaperService.wallpapers || []).length;
+            if (len > 0) wallpaperIndex = (wallpaperIndex + delta + len) % len;
+        } else if (activeFloor === 2) {
+            const len = (Theme.themeKeys || []).length;
+            if (len > 0) themeIndex = (themeIndex + delta + len) % len;
+        } else if (activeFloor === 3) {
+            const len = shaderItems.length;
+            if (len > 0) shaderIndex = (shaderIndex + delta + len) % len;
+        }
+    }
+
+    function moveFloor(delta) {
+        activeFloor = Math.max(0, Math.min(3, activeFloor + delta));
+    }
 
     // Backdrop click
     MouseArea {
@@ -51,769 +159,311 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.65
+            opacity: root.visible ? 0.58 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 
-    // Modal Card
-    Rectangle {
-        id: card
-        width: 800
-        height: 580
-        anchors.centerIn: parent
-        radius: Theme.cardRadius
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
+    // ── Fullscreen Floating 4-Floor Coverflow Stage ─────────────────────────
+    Item {
+        id: stageFocus
+        anchors.fill: parent
+        focus: true
 
-        LiquidGlassSurface {
-            radius: Theme.cardRadius
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentAmber
-            showShadow: true
-        }
-        clip: true
-
-        Keys.onEscapePressed: {
-            ShellState.wallpaperThemeDialogOpen = false;
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {}
-        }
+        Keys.onEscapePressed: ShellState.wallpaperThemeDialogOpen = false
+        Keys.onUpPressed: root.moveFloor(-1)
+        Keys.onDownPressed: root.moveFloor(1)
+        Keys.onLeftPressed: root.moveHorizontal(-1)
+        Keys.onRightPressed: root.moveHorizontal(1)
+        Keys.onReturnPressed: root.activateCurrentFloorItem()
+        Keys.onSpacePressed: root.activateCurrentFloorItem()
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 1180)
+            spacing: 16
 
-            // Header Bar
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Rectangle {
-                    width: 36
-                    height: 36
-                    radius: 10
-                    color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.15)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentViolet
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 10
-                        visible: ShellState.plasticEnabled
-                        accentColor: Theme.accentViolet
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "image"
-                        size: 18
-                        color: Theme.accentViolet
-                    }
-                }
-
-                ColumnLayout {
-                    spacing: 2
-                    Text {
-                        text: "WALLPAPERS & THEMES"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 14
-                        font.bold: true
-                        color: Theme.textPrimary
-                    }
-                    Text {
-                        text: "Customize desktop backdrop and live dynamic accent palettes"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 10
-                        color: Theme.textMuted
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // GRADIENT MODE TOGGLE BUTTON
-                Rectangle {
-                    height: 28
-                    implicitWidth: gradToggleRow.implicitWidth + 14
-                    radius: 8
-                    readonly property bool isGradient: WallpaperService.mode === "gradient"
-                    color: isGradient
-                        ? Theme.accentViolet
-                        : (gradMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: isGradient
-                        ? Theme.accentViolet
-                        : (gradMouse.containsMouse ? Theme.accentViolet : Theme.borderDim)
-                    border.width: 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled
-                        accentColor: parent.isGradient ? Theme.accentViolet : Theme.textMuted
-                        hovered: gradMouse.containsMouse
-                        pressed: gradMouse.pressed
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        id: gradToggleRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Icon {
-                            name: "layers"
-                            size: 12
-                            color: parent.parent.isGradient ? Theme.textOnAccent : Theme.accentViolet
-                        }
-
-                        Text {
-                            text: parent.parent.isGradient ? "Gradient: ON" : "Gradient: OFF"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: parent.parent.isGradient ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: gradMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: WallpaperService.toggleGradient()
-                    }
-                }
-
-                // FROM WP TOGGLE BUTTON
-                Rectangle {
-                    height: 28
-                    implicitWidth: wpToggleRow.implicitWidth + 14
-                    radius: 8
-                    readonly property bool isFromWp: Theme.fromWallpaperActive
-                    color: isFromWp
-                        ? Theme.accentCyan
-                        : (wpMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: isFromWp
-                        ? Theme.accentCyan
-                        : (wpMouse.containsMouse ? Theme.accentCyan : Theme.borderDim)
-                    border.width: 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled
-                        accentColor: parent.isFromWp ? Theme.accentCyan : Theme.textMuted
-                        hovered: wpMouse.containsMouse
-                        pressed: wpMouse.pressed
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        id: wpToggleRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Icon {
-                            name: "sparkles"
-                            size: 12
-                            color: parent.parent.isFromWp ? Theme.textOnAccent : Theme.accentSky
-                        }
-
-                        Text {
-                            text: Theme.isExtractingWallpaper ? "Extracting..." : (parent.parent.isFromWp ? "From WP: ON" : "From WP: OFF")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: parent.parent.isFromWp ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: wpMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        enabled: !Theme.isExtractingWallpaper
-                        onClicked: {
-                            Theme.toggleFromWallpaper(WallpaperService.currentWallpaper);
-                        }
-                    }
-                }
-
-                // SKYBOX STARS / CONSTELLATIONS TOGGLE BUTTON
-                Rectangle {
-                    height: 28
-                    implicitWidth: skyboxToggleRow.implicitWidth + 14
-                    radius: 8
-                    readonly property bool isSkybox: ShellState.skyboxEnabled
-                    color: isSkybox
-                        ? Theme.accentAmber
-                        : (skyboxMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: isSkybox
-                        ? Theme.accentAmber
-                        : (skyboxMouse.containsMouse ? Theme.accentAmber : Theme.borderDim)
-                    border.width: 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled
-                        accentColor: parent.isSkybox ? Theme.accentAmber : Theme.textMuted
-                        hovered: skyboxMouse.containsMouse
-                        pressed: skyboxMouse.pressed
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        id: skyboxToggleRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Icon {
-                            name: "sparkles"
-                            size: 12
-                            color: parent.parent.isSkybox ? Theme.textOnAccent : Theme.accentAmber
-                        }
-
-                        Text {
-                            text: parent.parent.isSkybox ? "Skybox: ON" : "Skybox: OFF"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: parent.parent.isSkybox ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: skyboxMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.skyboxEnabled = !ShellState.skyboxEnabled
-                    }
-                }
-
-                // Close Button
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 7
-                    color: closeMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
-                    border.width: 1
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "x"
-                        size: 12
-                        color: Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.wallpaperThemeDialogOpen = false
-                    }
-                }
-            }
-
-            // Tabs Switcher
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                    height: 30
-                    implicitWidth: wpTabRow.implicitWidth + 16
-                    radius: 8
-                    readonly property bool active: root.activeTab === "wallpapers"
-                    color: active ? Theme.accentViolet : (wpTabM.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: active ? Theme.accentViolet : Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        id: wpTabRow
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Icon {
-                            name: "image"
-                            size: 11
-                            color: parent.parent.active ? Theme.textOnAccent : Theme.textMuted
-                        }
-                        Text {
-                            text: "Wallpapers (" + WallpaperService.wallpapers.length + ")"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: parent.parent.active
-                            color: parent.parent.active ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: wpTabM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeTab = "wallpapers"
-                    }
-                }
-
-                Rectangle {
-                    height: 30
-                    implicitWidth: themeTabRow.implicitWidth + 16
-                    radius: 8
-                    readonly property bool active: root.activeTab === "themes"
-                    color: active ? Theme.accentViolet : (themeTabM.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: active ? Theme.accentViolet : Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        id: themeTabRow
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Icon {
-                            name: "palette"
-                            size: 11
-                            color: parent.parent.active ? Theme.textOnAccent : Theme.textMuted
-                        }
-                        Text {
-                            text: "Theme Palettes (" + Theme.themeKeys.length + ")"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: parent.parent.active
-                            color: parent.parent.active ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: themeTabM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeTab = "themes"
-                    }
-                }
-
-                Rectangle {
-                    height: 30
-                    implicitWidth: shaderTabRow.implicitWidth + 16
-                    radius: 8
-                    readonly property bool active: root.activeTab === "shaders"
-                    color: active ? Theme.accentViolet : (shaderTabM.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: active ? Theme.accentViolet : Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        id: shaderTabRow
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Icon {
-                            name: "monitor"
-                            size: 11
-                            color: parent.parent.active ? Theme.textOnAccent : (HyprshadeService.isActive ? Theme.accentAmber : Theme.textMuted)
-                        }
-                        Text {
-                            text: "Shaders (" + HyprshadeService.shaders.length + ")"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: parent.parent.active
-                            color: parent.parent.active ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                        Rectangle {
-                            visible: HyprshadeService.isActive && !parent.parent.active
-                            width: 6
-                            height: 6
-                            radius: 3
-                            color: Theme.accentAmber
-                        }
-                    }
-
-                    MouseArea {
-                        id: shaderTabM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.activeTab = "shaders";
-                            HyprshadeService.refresh();
-                        }
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // Quick Mode or Action chips
-                RowLayout {
-                    spacing: 6
-                    visible: root.activeTab === "wallpapers"
-
-                    Rectangle {
-                        height: 26
-                        implicitWidth: prevRow.implicitWidth + 10
-                        radius: 6
-                        color: prevM.containsMouse ? Theme.bgHover : Theme.bgPill
-                        border.color: Theme.borderDim
-                        border.width: 1
-                        RowLayout {
-                            id: prevRow
-                            anchors.centerIn: parent
-                            spacing: 4
-                            Icon { name: "chevron-left"; size: 10; color: Theme.accentViolet }
-                            Text { text: "Prev"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
-                        }
-                        MouseArea {
-                            id: prevM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: WallpaperService.prevWallpaper()
-                        }
-                    }
-
-                    Rectangle {
-                        height: 26
-                        implicitWidth: nextRow.implicitWidth + 10
-                        radius: 6
-                        color: nextM.containsMouse ? Theme.bgHover : Theme.bgPill
-                        border.color: Theme.borderDim
-                        border.width: 1
-                        RowLayout {
-                            id: nextRow
-                            anchors.centerIn: parent
-                            spacing: 4
-                            Text { text: "Next"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
-                            Icon { name: "chevron-right"; size: 10; color: Theme.accentViolet }
-                        }
-                        MouseArea {
-                            id: nextM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: WallpaperService.nextWallpaper()
-                        }
-                    }
-                }
-
-                // Themes Tab action: Create theme button
-                Rectangle {
-                    visible: root.activeTab === "themes"
-                    height: 26
-                    implicitWidth: createRow.implicitWidth + 12
-                    radius: 6
-                    color: root.showThemeCreator ? Theme.accentViolet : (createM.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: root.showThemeCreator ? Theme.accentViolet : Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        id: createRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Icon { name: root.showThemeCreator ? "x" : "plus"; size: 10; color: root.showThemeCreator ? Theme.textOnAccent : Theme.accentViolet }
-                        Text {
-                            text: root.showThemeCreator ? "Close Form" : "+ Create Custom Theme"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: root.showThemeCreator ? Theme.textOnAccent : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: createM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.showThemeCreator = !root.showThemeCreator
-                    }
-                }
-
-                // Shaders Tab actions: Refresh & Disable
-                RowLayout {
-                    spacing: 6
-                    visible: root.activeTab === "shaders"
-
-                    Rectangle {
-                        visible: HyprshadeService.isActive
-                        height: 26
-                        implicitWidth: offShaderRow.implicitWidth + 12
-                        radius: 6
-                        color: offShaderM.containsMouse ? Theme.accentRose : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.16)
-                        border.color: Theme.accentRose
-                        border.width: 1
-
-                        RowLayout {
-                            id: offShaderRow
-                            anchors.centerIn: parent
-                            spacing: 4
-                            Icon { name: "power"; size: 10; color: offShaderM.containsMouse ? "#FFFFFF" : Theme.accentRose }
-                            Text {
-                                text: "Turn Off Shader"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: offShaderM.containsMouse ? "#FFFFFF" : Theme.accentRose
-                            }
-                        }
-
-                        MouseArea {
-                            id: offShaderM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: HyprshadeService.turnOff()
-                        }
-                    }
-
-                    Rectangle {
-                        width: 26
-                        height: 26
-                        radius: 6
-                        color: refShaderM.containsMouse ? Theme.bgHover : Theme.bgPill
-                        border.color: Theme.borderDim
-                        border.width: 1
-
-                        Icon {
-                            anchors.centerIn: parent
-                            name: "refresh-cw"
-                            size: 11
-                            color: refShaderM.containsMouse ? Theme.accentCyan : Theme.textSecondary
-                        }
-
-                        MouseArea {
-                            id: refShaderM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: HyprshadeService.refresh()
-                        }
-                    }
-                }
-            }
-
-            // Divider
+            // ════════════════════════════════════════════════════════════════
+            // FLOOR 0: Floating Top Settings Pill Bar
+            // ════════════════════════════════════════════════════════════════
             Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: Theme.borderDim
-            }
+                id: floor0Bar
+                Layout.alignment: Qt.AlignHCenter
+                height: 46
+                radius: 23
+                implicitWidth: Math.min(parent.width, floor0Row.implicitWidth + 24)
+                color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.68) : Theme.bgModal
+                border.color: root.activeFloor === 0 ? Qt.rgba(1, 1, 1, 0.78) : Qt.rgba(1, 1, 1, 0.16)
+                border.width: root.activeFloor === 0 ? 1.8 : 1
+                opacity: root.activeFloor === 0 ? 1.0 : 0.78
+                Behavior on opacity { NumberAnimation { duration: 150 } }
 
-            // ==========================================
-            // VIEW 1: WALLPAPERS GALLERY
-            // ==========================================
-            Item {
-                visible: root.activeTab === "wallpapers"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                LiquidGlassSurface {
+                    radius: 23
+                    visible: ShellState.glassEnabled
+                    accentColor: Theme.accentSky
+                    showShadow: true
+                }
 
-                ColumnLayout {
-                    anchors.fill: parent
+                RowLayout {
+                    id: floor0Row
+                    anchors.centerIn: parent
                     spacing: 8
 
-                    // Active Gradient Mode Banner
-                    Rectangle {
-                        visible: WallpaperService.mode === "gradient"
-                        Layout.fillWidth: true
-                        height: 34
-                        radius: 8
-                        color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.14)
-                        border.color: Theme.accentViolet
-                        border.width: 1
+                    Text {
+                        text: "󰸉"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                        color: Theme.accentAmber
+                        Layout.leftMargin: 4
+                    }
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Icon { name: "layers"; size: 14; color: Theme.accentViolet }
+                    Repeater {
+                        model: [
+                            {
+                                idx: 0,
+                                label: Theme.fromWallpaperActive ? "From WP: ON" : "From WP: OFF",
+                                active: Theme.fromWallpaperActive,
+                                accent: Theme.accentViolet
+                            },
+                            {
+                                idx: 1,
+                                label: WallpaperService.mode === "gradient" ? "Gradient: ON" : "Gradient: OFF",
+                                active: WallpaperService.mode === "gradient",
+                                accent: Theme.accentCyan
+                            },
+                            {
+                                idx: 2,
+                                label: ShellState.skyboxEnabled ? "Skybox: ON" : "Skybox: OFF",
+                                active: ShellState.skyboxEnabled,
+                                accent: Theme.accentAmber
+                            },
+                            {
+                                idx: 3,
+                                label: `Fit: ${root.fitLabel(WallpaperService.fitMode)}`,
+                                active: true,
+                                accent: Theme.accentSky
+                            },
+                            {
+                                idx: 4,
+                                label: `Font: ${root.fontLabel(ShellState.fontPreset)}`,
+                                active: true,
+                                accent: Theme.accentEmerald
+                            }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool isFocused: root.activeFloor === 0 && root.settingIndex === modelData.idx
+                            height: 30
+                            radius: 15
+                            implicitWidth: pillLbl.implicitWidth + 20
+                            color: modelData.active
+                                ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.22)
+                                : Qt.rgba(255, 255, 255, 0.06)
+                            border.color: isFocused
+                                ? "#ffffff"
+                                : (modelData.active ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.55) : Qt.rgba(1, 1, 1, 0.14))
+                            border.width: isFocused ? 1.8 : 1
 
                             Text {
-                                Layout.fillWidth: true
-                                text: "Procedural Ambient Gradient is active (Images hidden). Select any wallpaper below to exit gradient mode."
+                                id: pillLbl
+                                anchors.centerIn: parent
+                                text: modelData.label
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: 11
                                 font.bold: true
-                                color: Theme.textPrimary
+                                color: modelData.active ? Theme.textPrimary : Theme.textSecondary
                             }
 
-                            Rectangle {
-                                height: 22
-                                implicitWidth: exitGradRow.implicitWidth + 10
-                                radius: 5
-                                color: Theme.accentViolet
-
-                                RowLayout {
-                                    id: exitGradRow
-                                    anchors.centerIn: parent
-                                    Text { text: "Exit Gradient Mode"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textOnAccent }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: WallpaperService.toggleGradient()
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.activeFloor = 0;
+                                    root.settingIndex = modelData.idx;
+                                    root.activateCurrentFloorItem();
                                 }
                             }
                         }
                     }
 
-                    // Wallpaper Scale / Fit Mode Bar
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-
+                    // Close X
+                    Rectangle {
+                        width: 28
+                        height: 28
+                        radius: 14
+                        color: closeBtnHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.3) : Qt.rgba(255, 255, 255, 0.06)
                         Text {
-                            text: "Display Fit:"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: Theme.textMuted
+                            anchors.centerIn: parent
+                            text: "✕"
+                            font.pixelSize: 11
+                            color: Theme.textSecondary
                         }
-
-                        Repeater {
-                            model: [
-                                { id: "fit", label: "Fit Screen" },
-                                { id: "fill", label: "Fill / Crop" },
-                                { id: "stretch", label: "Stretch" }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool active: WallpaperService.fitMode === modelData.id
-                                height: 24
-                                implicitWidth: fmText.implicitWidth + 16
-                                radius: 6
-                                color: active
-                                    ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22)
-                                    : (fmMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                border.color: active ? Theme.accentCyan : Theme.borderDim
-                                border.width: 1
-
-                                Text {
-                                    id: fmText
-                                    anchors.centerIn: parent
-                                    text: modelData.label
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    font.bold: active
-                                    color: active ? Theme.accentCyan : (fmMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
-                                }
-
-                                MouseArea {
-                                    id: fmMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: WallpaperService.setFitMode(modelData.id)
-                                }
-                            }
+                        MouseArea {
+                            id: closeBtnHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.wallpaperThemeDialogOpen = false
                         }
-
-                        Item { Layout.fillWidth: true }
                     }
+                }
+            }
 
-                    GridView {
-                        id: wpGrid
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        cellWidth: width / 3
-                        cellHeight: 140
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: WallpaperService.wallpapers
+            // ════════════════════════════════════════════════════════════════
+            // FLOOR 1: Wallpapers Coverflow
+            // ════════════════════════════════════════════════════════════════
+            Item {
+                id: floor1Container
+                Layout.fillWidth: true
+                Layout.preferredHeight: root.activeFloor === 1 ? 268 : 190
+                opacity: root.activeFloor === 1 ? 1.0 : 0.44
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
 
-                        ScrollBar.vertical: ScrollBar {
-                            active: wpGrid.moving || wpGrid.flicking
-                            policy: ScrollBar.AsNeeded
-                        }
+                readonly property int sliceW: 58
+                readonly property int centerW: root.activeFloor === 1 ? 450 : 340
+                readonly property int gap: 9
 
+                function xFor(idx) {
+                    const cStart = (width - centerW) / 2;
+                    if (idx === root.wallpaperIndex) return cStart;
+                    if (idx < root.wallpaperIndex) return cStart - (root.wallpaperIndex - idx) * (sliceW + gap);
+                    return cStart + centerW + gap + (idx - root.wallpaperIndex - 1) * (sliceW + gap);
+                }
+
+                // Floor label badge
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    z: 30
+                    height: 24
+                    radius: 12
+                    implicitWidth: f1Txt.implicitWidth + 16
+                    color: root.activeFloor === 1 ? Theme.accentAmber : Qt.rgba(0, 0, 0, 0.55)
+                    border.color: root.activeFloor === 1 ? Theme.accentAmber : Theme.borderDim
+                    border.width: 1
+                    Text {
+                        id: f1Txt
+                        anchors.centerIn: parent
+                        text: `WALLPAPERS (${(WallpaperService.wallpapers || []).length})`
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: root.activeFloor === 1 ? "#071018" : Theme.textSecondary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeFloor = 1
+                    }
+                }
+
+                Repeater {
+                    model: WallpaperService.wallpapers || []
                     delegate: Item {
-                        width: wpGrid.cellWidth
-                        height: wpGrid.cellHeight
+                        id: wpTile
+                        required property string modelData
+                        required property int index
+                        readonly property string fullPath: modelData.indexOf("/") === 0 ? modelData : (WallpaperService.wallpaperDir + "/" + modelData)
+                        readonly property bool isSelected: root.wallpaperIndex === index
+                        readonly property bool isCurrent: WallpaperService.currentWallpaper === fullPath
+                        readonly property int dist: Math.abs(index - root.wallpaperIndex)
+
+                        width: isSelected ? floor1Container.centerW : floor1Container.sliceW
+                        height: isSelected ? floor1Container.height : Math.max(120, floor1Container.height - 26 - dist * 10)
+                        x: floor1Container.xFor(index)
+                        anchors.verticalCenter: parent.verticalCenter
+                        z: isSelected ? 20 : (15 - Math.min(14, dist))
+                        opacity: isSelected ? 1.0 : Math.max(0.16, 0.9 - dist * 0.13)
+                        visible: x + width > -90 && x < floor1Container.width + 90
+
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
                         Rectangle {
                             anchors.fill: parent
-                            anchors.margins: 5
-                            radius: 10
-                            readonly property string fullPath: WallpaperService.wallpaperDir + "/" + modelData
-                            readonly property bool isCurrent: WallpaperService.currentWallpaper === fullPath
+                            radius: isSelected ? 16 : 12
                             color: Theme.bgCard
-                            border.color: isCurrent ? Theme.accentCyan : (itemMouse.containsMouse ? Theme.borderActive : Theme.borderDim)
-                            border.width: isCurrent ? 2 : 1
+                            border.color: isSelected && root.activeFloor === 1
+                                ? "#ffffff"
+                                : (isCurrent ? Theme.accentAmber : Qt.rgba(1, 1, 1, 0.16))
+                            border.width: isSelected && root.activeFloor === 1 ? 2 : 1
                             clip: true
 
-                            // Image Thumbnail
                             Image {
                                 anchors.fill: parent
-                                source: "file://" + parent.fullPath
+                                source: "file://" + wpTile.fullPath
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
-                                cache: true
-                                opacity: parent.isCurrent ? 1.0 : (itemMouse.containsMouse ? 0.95 : 0.85)
-
-                                Behavior on opacity { NumberAnimation { duration: 150 } }
+                                sourceSize.width: 640
+                                sourceSize.height: 360
                             }
 
-                            // Dark gradient overlay for title legibility
+                            // Active checkmark badge
                             Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: 32
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: "transparent" }
-                                    GradientStop { position: 1.0; color: "#D0000000" }
-                                }
-                            }
-
-                            // Title Label
-                            Text {
-                                anchors.bottom: parent.bottom
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.margins: 6
-                                text: {
-                                    const base = modelData.replace(/\.[^/.]+$/, "");
-                                    return base.replace(/[_\-]+/g, " ");
-                                }
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: "#FFFFFF"
-                                elide: Text.ElideRight
-                            }
-
-                            // Active Check Badge
-                            Rectangle {
-                                visible: parent.isCurrent
+                                visible: wpTile.isCurrent
                                 anchors.top: parent.top
                                 anchors.right: parent.right
-                                anchors.margins: 6
-                                width: 20
-                                height: 20
-                                radius: 10
-                                color: Theme.accentCyan
-
-                                Icon {
+                                anchors.margins: 10
+                                width: 22
+                                height: 22
+                                radius: 11
+                                color: Theme.accentAmber
+                                Text {
                                     anchors.centerIn: parent
-                                    name: "check"
-                                    size: 11
-                                    color: Theme.bgBase
+                                    text: "✓"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: "#071018"
+                                }
+                            }
+
+                            // Bottom caption on selected card
+                            Rectangle {
+                                visible: isSelected
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 48
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "transparent" }
+                                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.86) }
+                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: wpTile.modelData.split("/").pop().replace(/\.[^.]+$/, "")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: "#ffffff"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        visible: root.activeFloor === 1 && !wpTile.isCurrent
+                                        text: "↵ Apply"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: Theme.accentAmber
+                                    }
                                 }
                             }
 
                             MouseArea {
-                                id: itemMouse
                                 anchors.fill: parent
-                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    WallpaperService.setWallpaper(parent.fullPath);
-                                    if (Theme.fromWallpaperActive) {
-                                        Theme.extractTemporaryWallpaperTheme(parent.fullPath);
+                                    root.activeFloor = 1;
+                                    if (root.wallpaperIndex === index) {
+                                        WallpaperService.setWallpaper(wpTile.fullPath);
+                                    } else {
+                                        root.wallpaperIndex = index;
                                     }
                                 }
                             }
@@ -821,490 +471,176 @@ PanelWindow {
                     }
                 }
             }
-        }
 
-            // ==========================================
-            // VIEW 2: THEMES GALLERY & CREATOR
-            // ==========================================
+            // ════════════════════════════════════════════════════════════════
+            // FLOOR 2: Theme Palettes Coverflow
+            // ════════════════════════════════════════════════════════════════
             Item {
-                visible: root.activeTab === "themes"
+                id: floor2Container
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: root.activeFloor === 2 ? 142 : 96
+                opacity: root.activeFloor === 2 ? 1.0 : 0.44
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 10
+                readonly property int sliceW: 48
+                readonly property int centerW: root.activeFloor === 2 ? 360 : 260
+                readonly property int gap: 8
 
-                    // Dynamic Live Theme Banner (when From WP is ON)
-                    Rectangle {
-                        visible: Theme.fromWallpaperActive
-                        Layout.fillWidth: true
-                        height: 38
-                        radius: 8
-                        color: Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.12)
-                        border.color: Theme.accentCyan
-                        border.width: 1
+                function xFor(idx) {
+                    const cStart = (width - centerW) / 2;
+                    if (idx === root.themeIndex) return cStart;
+                    if (idx < root.themeIndex) return cStart - (root.themeIndex - idx) * (sliceW + gap);
+                    return cStart + centerW + gap + (idx - root.themeIndex - 1) * (sliceW + gap);
+                }
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Icon { name: "sparkles"; size: 14; color: Theme.accentCyan }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: "From WP Mode Active: Colors are dynamically matching the wallpaper without saving."
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-
-                            // Save as custom theme button
-                            Rectangle {
-                                height: 24
-                                implicitWidth: freezeRow.implicitWidth + 12
-                                radius: 5
-                                color: Theme.accentCyan
-
-                                RowLayout {
-                                    id: freezeRow
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    Text { text: "Save as Permanent Theme"; font.family: Theme.fontFamily; font.pixelSize: 9; font.bold: true; color: Theme.textOnAccent }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (Theme.tempWallpaperPalette) {
-                                            const copy = Object.assign({}, Theme.tempWallpaperPalette);
-                                            copy.id = "wp_" + Date.now();
-                                            copy.isTemporary = false;
-                                            Theme.addCustomTheme(copy);
-                                            Theme.setTheme(copy.id);
-                                            Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Theme Saved", "Saved live wallpaper theme permanently!"]);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    z: 30
+                    height: 24
+                    radius: 12
+                    implicitWidth: f2Txt.implicitWidth + 16
+                    color: root.activeFloor === 2 ? Theme.accentSky : Qt.rgba(0, 0, 0, 0.55)
+                    border.color: root.activeFloor === 2 ? Theme.accentSky : Theme.borderDim
+                    border.width: 1
+                    Text {
+                        id: f2Txt
+                        anchors.centerIn: parent
+                        text: `THEMES (${(Theme.themeKeys || []).length})`
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: root.activeFloor === 2 ? "#071018" : Theme.textSecondary
                     }
-
-                    // Collapsible Theme Creator Form
-                    Rectangle {
-                        visible: root.showThemeCreator
-                        Layout.fillWidth: true
-                        implicitHeight: creatorCol.implicitHeight + 16
-                        radius: 10
-                        color: Theme.bgCard
-                        border.color: Theme.accentViolet
-                        border.width: 1
-
-                        ColumnLayout {
-                            id: creatorCol
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 8
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Text {
-                                    text: "CREATE NEW CUSTOM PALETTE"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: Theme.accentViolet
-                                }
-                                Item { Layout.fillWidth: true }
-                                Icon {
-                                    name: "x"
-                                    size: 10
-                                    color: Theme.textMuted
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.showThemeCreator = false
-                                    }
-                                }
-                            }
-
-                            // Name input
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 28
-                                radius: 6
-                                color: Theme.bgPill
-                                border.color: nameInput.activeFocus ? Theme.accentViolet : Theme.borderDim
-                                border.width: 1
-
-                                TextInput {
-                                    id: nameInput
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    color: Theme.textPrimary
-                                    text: root.customThemeName
-                                    onTextChanged: root.customThemeName = text
-
-                                    Text {
-                                        visible: !nameInput.text && !nameInput.activeFocus
-                                        text: "Enter theme name (e.g. Neon Horizon)..."
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        color: Theme.textMuted
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
-                                }
-                            }
-
-                            // Primary Accent Picker
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Text { text: "Primary:"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textMuted; Layout.preferredWidth: 50 }
-                                Row {
-                                    spacing: 5
-                                    Repeater {
-                                        model: ["#38BDF8", "#A78BFA", "#22D3EE", "#34D399", "#FB7185", "#FBBF24", "#FB923C", "#FF007F"]
-                                        Rectangle {
-                                            width: 18; height: 18; radius: 9; color: modelData
-                                            border.color: root.selectedPrimaryAccent === modelData ? "#FFFFFF" : "transparent"
-                                            border.width: root.selectedPrimaryAccent === modelData ? 2 : 0
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedPrimaryAccent = modelData }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Secondary Accent Picker
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Text { text: "Accent 2:"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textMuted; Layout.preferredWidth: 50 }
-                                Row {
-                                    spacing: 5
-                                    Repeater {
-                                        model: ["#A78BFA", "#38BDF8", "#22D3EE", "#FBBF24", "#34D399", "#FB7185", "#F472B6", "#CBD5E1"]
-                                        Rectangle {
-                                            width: 18; height: 18; radius: 9; color: modelData
-                                            border.color: root.selectedSecondaryAccent === modelData ? "#FFFFFF" : "transparent"
-                                            border.width: root.selectedSecondaryAccent === modelData ? 2 : 0
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedSecondaryAccent = modelData }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Base Dark Tone Selector
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Text { text: "Base:"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textMuted; Layout.preferredWidth: 50 }
-                                Row {
-                                    spacing: 6
-                                    Repeater {
-                                        model: [
-                                            { name: "Obsidian", color: "#090D14" },
-                                            { name: "Slate", color: "#0F172A" },
-                                            { name: "Charcoal", color: "#16161E" },
-                                            { name: "Mocha", color: "#1E1E2E" },
-                                            { name: "Gruvbox", color: "#1D2021" }
-                                        ]
-                                        Rectangle {
-                                            width: 24; height: 18; radius: 4; color: modelData.color
-                                            border.color: root.selectedBaseTone === modelData.color ? Theme.accentViolet : Theme.borderDim
-                                            border.width: root.selectedBaseTone === modelData.color ? 2 : 1
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedBaseTone = modelData.color }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 26
-                                radius: 6
-                                color: Theme.accentViolet
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    Icon { name: "check"; size: 10; color: Theme.textOnAccent }
-                                    Text { text: "Save & Activate Theme"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textOnAccent }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        const tName = root.customThemeName.trim() || ("Custom " + (Theme.customThemeKeys.length + 1));
-                                        Theme.createCustomTheme(tName, root.selectedPrimaryAccent, root.selectedSecondaryAccent, root.selectedBaseTone);
-                                        root.customThemeName = "";
-                                        root.showThemeCreator = false;
-                                    }
-                                }
-                            }
-                        }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeFloor = 2
                     }
+                }
 
-                    // Theme Cards Grid
-                    GridView {
-                        id: themeGrid
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        cellWidth: width / 2
-                        cellHeight: 52
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: Theme.themeKeys
+                Repeater {
+                    model: Theme.themeKeys || []
+                    delegate: Item {
+                        id: thTile
+                        required property string modelData
+                        required property int index
+                        readonly property var pal: Theme.palettes[modelData] || Theme.palettes["deepspace"]
+                        readonly property bool isSelected: root.themeIndex === index
+                        readonly property bool isCurrent: Theme.currentThemeKey === modelData && !Theme.fromWallpaperActive
+                        readonly property int dist: Math.abs(index - root.themeIndex)
 
-                        ScrollBar.vertical: ScrollBar {
-                            active: themeGrid.moving || themeGrid.flicking
-                            policy: ScrollBar.AsNeeded
-                        }
+                        width: isSelected ? floor2Container.centerW : floor2Container.sliceW
+                        height: isSelected ? floor2Container.height : Math.max(66, floor2Container.height - 16 - dist * 5)
+                        x: floor2Container.xFor(index)
+                        anchors.verticalCenter: parent.verticalCenter
+                        z: isSelected ? 20 : (15 - Math.min(14, dist))
+                        opacity: isSelected ? 1.0 : Math.max(0.18, 0.9 - dist * 0.13)
+                        visible: x + width > -80 && x < floor2Container.width + 80
 
-                        delegate: Item {
-                            width: themeGrid.cellWidth
-                            height: themeGrid.cellHeight
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: isSelected ? 16 : 12
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: thTile.pal.bgSurface }
+                                GradientStop { position: 1.0; color: thTile.pal.bgBase }
+                            }
+                            border.color: isSelected && root.activeFloor === 2
+                                ? "#ffffff"
+                                : (isCurrent ? thTile.pal.accentSky : Qt.rgba(1, 1, 1, 0.16))
+                            border.width: isSelected && root.activeFloor === 2 ? 2 : 1
+                            clip: true
+
+                            // Side slice color bar
                             Rectangle {
-                                id: themeCard
+                                visible: !isSelected
+                                anchors.centerIn: parent
+                                width: 14
+                                height: parent.height - 20
+                                radius: 7
+                                color: thTile.pal.accentSky
+                            }
+
+                            // Center card details + swatches
+                            ColumnLayout {
+                                visible: isSelected
                                 anchors.fill: parent
-                                anchors.margins: 4
-                                radius: 8
-                                readonly property bool isSelected: !Theme.fromWallpaperActive && Theme.currentThemeKey === modelData
-                                readonly property var pal: (Theme.palettes && Theme.palettes[modelData]) || Theme.palettes["deepspace"] || ({ "name": modelData, "accentViolet": "#A78BFA", "accentSky": "#38BDF8" })
-                                readonly property bool isCustom: Theme.isCustomTheme(modelData)
-
-                                color: themeCard.isSelected ? Theme.bgCard : (tMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                border.color: themeCard.isSelected ? (themeCard.pal.accentViolet || Theme.accentViolet) : Theme.borderDim
-                                border.width: themeCard.isSelected ? 1.5 : 1
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    spacing: 8
-
-                                    // Palette preview dots
-                                    Row {
-                                        spacing: 3
-                                        Rectangle { width: 10; height: 10; radius: 5; color: themeCard.pal.accentViolet || Theme.accentViolet }
-                                        Rectangle { width: 10; height: 10; radius: 5; color: themeCard.pal.accentSky || Theme.accentSky }
-                                        Rectangle { width: 10; height: 10; radius: 5; color: themeCard.pal.accentCyan || Theme.accentCyan }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: themeCard.pal.name || modelData
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        font.bold: themeCard.isSelected
-                                        color: themeCard.isSelected ? (themeCard.pal.accentViolet || Theme.textPrimary) : Theme.textPrimary
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Icon {
-                                        visible: themeCard.isSelected
-                                        name: "check"
-                                        size: 13
-                                        color: themeCard.pal.accentViolet || Theme.accentViolet
-                                    }
-
-                                    // Delete button for custom themes
-                                    Rectangle {
-                                        visible: themeCard.isCustom
-                                        width: 18
-                                        height: 18
-                                        radius: 9
-                                        color: delM.containsMouse ? Theme.accentRose : "transparent"
-
-                                        Icon {
-                                            anchors.centerIn: parent
-                                            name: "x"
-                                            size: 10
-                                            color: delM.containsMouse ? "#FFFFFF" : Theme.textMuted
-                                        }
-
-                                        MouseArea {
-                                            id: delM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: Theme.deleteCustomTheme(modelData)
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: tMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        Theme.setTheme(modelData);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ==========================================
-                    // TYPOGRAPHY & FONT PRESETS
-                    // ==========================================
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 74
-                        radius: 8
-                        color: ShellState.glassEnabled ? Qt.rgba(0, 0, 0, 0.20) : Theme.bgCard
-                        border.color: Theme.borderDim
-                        border.width: 1
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 6
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                Icon {
-                                    name: "type"
-                                    size: 11
-                                    color: Theme.accentSky
-                                }
-
-                                Text {
-                                    text: "TYPOGRAPHY & SYSTEM FONTS"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: Theme.textMuted
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Text {
-                                    text: "Active: " + (ShellState.fontPreset === "cupertino" ? "Cupertino Glass" : (ShellState.fontPreset === "nordic" ? "Cyber Nordic" : "Google Material"))
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: Theme.accentSky
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
+                                anchors.margins: 14
                                 spacing: 8
 
-                                Repeater {
-                                    model: [
-                                        {
-                                            id: "cupertino",
-                                            name: "Cupertino Glass",
-                                            fontDisplay: "SF Pro Display",
-                                            fontMono: "JetBrains Mono",
-                                            accent: Theme.accentSky,
-                                            sub: "SF Pro + JetBrains"
-                                        },
-                                        {
-                                            id: "nordic",
-                                            name: "Cyber Nordic",
-                                            fontDisplay: "Plus Jakarta Sans",
-                                            fontMono: "Fira Code",
-                                            accent: Theme.accentViolet,
-                                            sub: "Plus Jakarta + Fira"
-                                        },
-                                        {
-                                            id: "google",
-                                            name: "Google Material",
-                                            fontDisplay: "Google Sans",
-                                            fontMono: "Adwaita Mono",
-                                            accent: Theme.accentEmerald,
-                                            sub: "Google Sans + Adwaita"
-                                        }
-                                    ]
-
-                                    Rectangle {
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 36
-                                        radius: 6
-                                        readonly property bool isSelected: ShellState.fontPreset === modelData.id
-                                        color: isSelected ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.15) : (fMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                        border.color: isSelected ? (modelData.accent || Theme.accentViolet) : Theme.borderDim
-                                        border.width: isSelected ? 1.5 : 1
-
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 8
-                                            anchors.rightMargin: 8
-                                            spacing: 6
-
-                                            Rectangle {
-                                                width: 22
-                                                height: 22
-                                                radius: 4
-                                                color: isSelected ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.25) : Theme.bgCard
-                                                border.color: isSelected ? modelData.accent : Theme.borderDim
-                                                border.width: 1
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "Aa"
-                                                    font.family: modelData.fontDisplay
-                                                    font.pixelSize: 11
-                                                    font.bold: true
-                                                    color: isSelected ? modelData.accent : Theme.textPrimary
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 0
-
-                                                Text {
-                                                    text: modelData.name
-                                                    font.family: modelData.fontDisplay
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    color: isSelected ? Theme.textPrimary : Theme.textSecondary
-                                                }
-
-                                                Text {
-                                                    text: modelData.sub
-                                                    font.family: Theme.fontMono
-                                                    font.pixelSize: 8
-                                                    color: Theme.textMuted
-                                                    elide: Text.ElideRight
-                                                    Layout.fillWidth: true
-                                                }
-                                            }
-
-                                            Icon {
-                                                visible: isSelected
-                                                name: "check"
-                                                size: 11
-                                                color: modelData.accent || Theme.accentViolet
-                                            }
+                                        text: thTile.pal.name || thTile.modelData
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 15
+                                        font.bold: true
+                                        color: thTile.pal.textPrimary
+                                        elide: Text.ElideRight
+                                    }
+                                    Rectangle {
+                                        visible: thTile.isCurrent
+                                        width: 20
+                                        height: 20
+                                        radius: 10
+                                        color: thTile.pal.accentSky
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "✓"
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: "#071018"
                                         }
+                                    }
+                                    Text {
+                                        visible: root.activeFloor === 2 && !thTile.isCurrent
+                                        text: "↵ Apply"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: thTile.pal.accentSky
+                                    }
+                                }
 
-                                        MouseArea {
-                                            id: fMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                ShellState.fontPreset = modelData.id;
-                                                Theme.fontPreset = modelData.id;
-                                                Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Typography Preset", "Switched to " + modelData.name]);
-                                            }
+                                RowLayout {
+                                    spacing: 8
+                                    Repeater {
+                                        model: [
+                                            thTile.pal.accentSky,
+                                            thTile.pal.accentCyan,
+                                            thTile.pal.accentViolet,
+                                            thTile.pal.accentEmerald,
+                                            thTile.pal.accentAmber,
+                                            thTile.pal.accentRose
+                                        ]
+                                        delegate: Rectangle {
+                                            required property color modelData
+                                            width: 22
+                                            height: 22
+                                            radius: 11
+                                            color: modelData
+                                            border.color: Qt.rgba(1, 1, 1, 0.28)
+                                            border.width: 1
                                         }
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.activeFloor = 2;
+                                    if (root.themeIndex === index) {
+                                        Theme.setTheme(thTile.modelData);
+                                    } else {
+                                        root.themeIndex = index;
                                     }
                                 }
                             }
@@ -1313,219 +649,190 @@ PanelWindow {
                 }
             }
 
-            // ==========================================
-            // VIEW 3: HYPRSHADE SCREEN SHADERS
-            // ==========================================
+            // ════════════════════════════════════════════════════════════════
+            // FLOOR 3: Screen Shaders Coverflow
+            // ════════════════════════════════════════════════════════════════
             Item {
-                visible: root.activeTab === "shaders"
+                id: floor3Container
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: root.activeFloor === 3 ? 114 : 82
+                opacity: root.activeFloor === 3 ? 1.0 : 0.44
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 10
+                readonly property int sliceW: 48
+                readonly property int centerW: root.activeFloor === 3 ? 340 : 240
+                readonly property int gap: 8
 
-                    // Status Banner
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 38
-                        radius: 8
-                        color: HyprshadeService.isActive
-                            ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.14)
-                            : Theme.bgCard
-                        border.color: HyprshadeService.isActive ? Theme.accentAmber : Theme.borderDim
-                        border.width: 1
+                function xFor(idx) {
+                    const cStart = (width - centerW) / 2;
+                    if (idx === root.shaderIndex) return cStart;
+                    if (idx < root.shaderIndex) return cStart - (root.shaderIndex - idx) * (sliceW + gap);
+                    return cStart + centerW + gap + (idx - root.shaderIndex - 1) * (sliceW + gap);
+                }
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Icon {
-                                name: HyprshadeService.isActive ? "sun" : "monitor"
-                                size: 14
-                                color: HyprshadeService.isActive ? Theme.accentAmber : Theme.textMuted
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: HyprshadeService.isActive
-                                    ? ("Active Screen Shader: " + HyprshadeService.shaderMeta(HyprshadeService.activeShader).label + " (" + HyprshadeService.activeShader + ") — click active card to disable")
-                                    : "No hardware screen shader active — select any GLSL shader below to apply across all displays"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.bold: HyprshadeService.isActive
-                                color: HyprshadeService.isActive ? Theme.textPrimary : Theme.textSecondary
-                                elide: Text.ElideRight
-                            }
-
-                            Rectangle {
-                                visible: HyprshadeService.isActive
-                                height: 22
-                                implicitWidth: bannerOffRow.implicitWidth + 12
-                                radius: 5
-                                color: Theme.accentAmber
-
-                                RowLayout {
-                                    id: bannerOffRow
-                                    anchors.centerIn: parent
-                                    Text {
-                                        text: "Disable"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 9
-                                        font.bold: true
-                                        color: Theme.bgBase
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: HyprshadeService.turnOff()
-                                }
-                            }
-                        }
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    z: 30
+                    height: 24
+                    radius: 12
+                    implicitWidth: f3Txt.implicitWidth + 16
+                    color: root.activeFloor === 3 ? Theme.accentViolet : Qt.rgba(0, 0, 0, 0.55)
+                    border.color: root.activeFloor === 3 ? Theme.accentViolet : Theme.borderDim
+                    border.width: 1
+                    Text {
+                        id: f3Txt
+                        anchors.centerIn: parent
+                        text: `SHADERS (${(HyprshadeService.shaders || []).length})`
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: root.activeFloor === 3 ? "#071018" : Theme.textSecondary
                     }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeFloor = 3
+                    }
+                }
 
-                    // Shaders Grid
-                    GridView {
-                        id: shaderGrid
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        cellWidth: width / 2
-                        cellHeight: 74
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: HyprshadeService.shaders
+                Repeater {
+                    model: root.shaderItems
+                    delegate: Item {
+                        id: shTile
+                        required property string modelData
+                        required property int index
+                        readonly property bool isOffItem: modelData === "off"
+                        readonly property var meta: isOffItem
+                            ? ({ label: "Shader Off", desc: "Disable active screen shader", icon: "monitor" })
+                            : HyprshadeService.shaderMeta(modelData)
+                        readonly property bool isSelected: root.shaderIndex === index
+                        readonly property bool isCurrent: isOffItem
+                            ? !HyprshadeService.isActive
+                            : (HyprshadeService.activeShader === modelData)
+                        readonly property int dist: Math.abs(index - root.shaderIndex)
 
-                        ScrollBar.vertical: ScrollBar {
-                            active: shaderGrid.moving || shaderGrid.flicking
-                            policy: ScrollBar.AsNeeded
-                        }
+                        width: isSelected ? floor3Container.centerW : floor3Container.sliceW
+                        height: isSelected ? floor3Container.height : Math.max(56, floor3Container.height - 14 - dist * 4)
+                        x: floor3Container.xFor(index)
+                        anchors.verticalCenter: parent.verticalCenter
+                        z: isSelected ? 20 : (15 - Math.min(14, dist))
+                        opacity: isSelected ? 1.0 : Math.max(0.18, 0.9 - dist * 0.13)
+                        visible: x + width > -80 && x < floor3Container.width + 80
 
-                        delegate: Item {
-                            width: shaderGrid.cellWidth
-                            height: shaderGrid.cellHeight
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                            Rectangle {
-                                id: shaderCard
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: isSelected ? 15 : 11
+                            color: ShellState.glassEnabled
+                                ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.72)
+                                : Theme.bgCard
+                            border.color: isSelected && root.activeFloor === 3
+                                ? "#ffffff"
+                                : (isCurrent ? Theme.accentViolet : Qt.rgba(1, 1, 1, 0.16))
+                            border.width: isSelected && root.activeFloor === 3 ? 2 : 1
+                            clip: true
+
+                            // Side slice label
+                            Text {
+                                visible: !isSelected
+                                anchors.centerIn: parent
+                                text: shTile.isOffItem ? "OFF" : shTile.meta.label.substring(0, 3).toUpperCase()
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: shTile.isCurrent ? Theme.accentViolet : Theme.textSecondary
+                            }
+
+                            // Center card content
+                            RowLayout {
+                                visible: isSelected
                                 anchors.fill: parent
-                                anchors.margins: 4
-                                radius: 10
-                                readonly property var meta: HyprshadeService.shaderMeta(modelData)
-                                readonly property bool isCurrent: HyprshadeService.activeShader === modelData
-                                readonly property color accentCol: {
-                                    if (meta.accent === "amber") return Theme.accentAmber;
-                                    if (meta.accent === "cyan") return Theme.accentCyan;
-                                    if (meta.accent === "emerald") return Theme.accentEmerald;
-                                    if (meta.accent === "rose") return Theme.accentRose;
-                                    if (meta.accent === "sky") return Theme.accentSky;
-                                    return Theme.accentViolet;
+                                anchors.margins: 14
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.18)
+                                    border.color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.4)
+                                    border.width: 1
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: shTile.meta.icon || "sparkles"
+                                        size: 16
+                                        color: Theme.accentViolet
+                                    }
                                 }
 
-                                color: shaderCard.isCurrent
-                                    ? Qt.rgba(shaderCard.accentCol.r, shaderCard.accentCol.g, shaderCard.accentCol.b, 0.14)
-                                    : (shaderM.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                border.color: shaderCard.isCurrent
-                                    ? shaderCard.accentCol
-                                    : (shaderM.containsMouse ? Theme.borderActive : Theme.borderDim)
-                                border.width: shaderCard.isCurrent ? 1.5 : 1
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 10
-
-                                    Rectangle {
-                                        width: 34
-                                        height: 34
-                                        radius: 8
-                                        color: Qt.rgba(shaderCard.accentCol.r, shaderCard.accentCol.g, shaderCard.accentCol.b, shaderCard.isCurrent ? 0.25 : 0.14)
-                                        border.color: shaderCard.isCurrent ? shaderCard.accentCol : Theme.borderDim
-                                        border.width: 1
-
-                                        Icon {
-                                            anchors.centerIn: parent
-                                            name: shaderCard.meta.icon
-                                            size: 16
-                                            color: shaderCard.accentCol
-                                        }
-                                    }
-
-                                    ColumnLayout {
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
                                         Layout.fillWidth: true
-                                        spacing: 2
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-
-                                            Text {
-                                                text: shaderCard.meta.label
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: 12
-                                                font.bold: true
-                                                color: shaderCard.isCurrent ? shaderCard.accentCol : Theme.textPrimary
-                                            }
-
-                                            Rectangle {
-                                                height: 15
-                                                implicitWidth: rawIdTxt.implicitWidth + 8
-                                                radius: 4
-                                                color: Theme.bgCard
-                                                border.color: Theme.borderDim
-                                                border.width: 1
-
-                                                Text {
-                                                    id: rawIdTxt
-                                                    anchors.centerIn: parent
-                                                    text: modelData
-                                                    font.family: Theme.fontMono
-                                                    font.pixelSize: 8
-                                                    color: Theme.textMuted
-                                                }
-                                            }
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: shaderCard.meta.desc
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 10
-                                            color: Theme.textMuted
-                                            elide: Text.ElideRight
-                                        }
+                                        text: shTile.meta.label
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        elide: Text.ElideRight
                                     }
-
-                                    Rectangle {
-                                        visible: shaderCard.isCurrent
-                                        width: 22
-                                        height: 22
-                                        radius: 11
-                                        color: shaderCard.accentCol
-
-                                        Icon {
-                                            anchors.centerIn: parent
-                                            name: "check"
-                                            size: 12
-                                            color: Theme.textOnAccent
-                                        }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: shTile.meta.desc
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        color: Theme.textSecondary
+                                        elide: Text.ElideRight
                                     }
                                 }
 
-                                MouseArea {
-                                    id: shaderM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: HyprshadeService.setShader(modelData)
+                                Rectangle {
+                                    visible: shTile.isCurrent
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: Theme.accentViolet
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✓"
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: "#071018"
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.activeFloor = 3;
+                                    if (root.shaderIndex === index) {
+                                        if (shTile.isOffItem) HyprshadeService.turnOff();
+                                        else HyprshadeService.setShader(shTile.modelData);
+                                    } else {
+                                        root.shaderIndex = index;
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // ── Bottom Keyboard Hint ────────────────────────────────────────
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: "↑ ↓ Switch Floor  •  ← → Browse  •  ↵ / Space Apply  •  Esc / SUPER+W Close"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                color: Theme.textMuted
             }
         }
     }

@@ -16,6 +16,7 @@ pub mod tools {
     pub mod jira_tasks;
     pub mod network_status;
     pub mod openwa_status;
+    pub mod save_display_layout;
     pub mod system_monitor;
     pub mod task_runner;
     pub mod tuned_manager;

@@ -58,6 +58,7 @@ PanelWindow {
             isExecuting = false;
             historyIndex = -1;
             loadHistoryProc.running = true;
+            WindowService.refresh();
             if (isFileSearchMode) {
                 fileSearchDebounceTimer.restart();
             }
@@ -269,13 +270,13 @@ PanelWindow {
             return;
         }
 
-        // 4. Application Launch
+        // 4. Application Launch (or Jump to Running Window Workspace)
         if (omnibarWindow.matchedApps && omnibarWindow.matchedApps.length > 0) {
             const idx = Math.max(0, Math.min(omnibarWindow.selectedAppIndex, omnibarWindow.matchedApps.length - 1));
             const app = omnibarWindow.matchedApps[idx];
             if (app) {
                 omnibarWindow.isExecuting = true;
-                app.execute();
+                AppService.launchOrFocus(app);
                 dismissTimer.restart();
                 return;
             }
@@ -1629,13 +1630,19 @@ PanelWindow {
                                 }
                             }
 
-                            // Right-hand launch pill
+                            // Right-hand launch / jump pill
                             Rectangle {
+                                id: launchPill
+                                readonly property var runningWindow: AppService.findRunningWindow(appItem.modelData)
                                 height: 26
                                 implicitWidth: launchTxt.implicitWidth + 16
                                 radius: 6
-                                color: appItem.isSelected ? Theme.accentCyan : Theme.bgHover
-                                border.color: appItem.isSelected ? Theme.accentCyan : Theme.borderDim
+                                color: appItem.isSelected
+                                    ? (launchPill.runningWindow ? Theme.accentEmerald : Theme.accentCyan)
+                                    : Theme.bgHover
+                                border.color: appItem.isSelected
+                                    ? (launchPill.runningWindow ? Theme.accentEmerald : Theme.accentCyan)
+                                    : Theme.borderDim
                                 border.width: 1
 
                                 RowLayout {
@@ -1647,14 +1654,16 @@ PanelWindow {
                                         font.family: Theme.fontMono
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: appItem.isSelected ? Theme.textOnAccent : Theme.accentCyan
+                                        color: appItem.isSelected ? Theme.textOnAccent : (launchPill.runningWindow ? Theme.accentEmerald : Theme.accentCyan)
                                     }
                                     Text {
-                                        text: appItem.isSelected ? "Launch" : "Open"
+                                        text: launchPill.runningWindow
+                                            ? `WS ${launchPill.runningWindow.workspace_name || launchPill.runningWindow.workspace_id}`
+                                            : (appItem.isSelected ? "Launch" : "Open")
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: appItem.isSelected ? Theme.textOnAccent : Theme.textMuted
+                                        color: appItem.isSelected ? Theme.textOnAccent : (launchPill.runningWindow ? Theme.accentEmerald : Theme.textMuted)
                                     }
                                 }
                             }
@@ -1670,7 +1679,7 @@ PanelWindow {
                             }
                             onClicked: {
                                 omnibarWindow.isExecuting = true;
-                                appItem.modelData.execute();
+                                AppService.launchOrFocus(appItem.modelData);
                                 omnibarWindow.dismissTimer.restart();
                             }
                         }

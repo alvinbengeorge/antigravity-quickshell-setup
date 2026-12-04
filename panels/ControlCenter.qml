@@ -3175,7 +3175,9 @@ PanelWindow {
                             }
 
                             Text {
-                                text: NotificationService.dnd ? "Do Not Disturb: ON" : "DND: OFF"
+                                text: NotificationService.dnd
+                                    ? (NotificationService.dndRemainingMinutes > 0 ? `DND: ${NotificationService.dndRemainingMinutes}m` : "Do Not Disturb: ON")
+                                    : "DND: OFF"
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
@@ -3187,6 +3189,40 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: NotificationService.toggleDnd()
+                        }
+                    }
+
+                    // Timed Focus DND Presets
+                    Repeater {
+                        model: [
+                            { label: "30m", mins: 30 },
+                            { label: "1h",  mins: 60 },
+                            { label: "2h",  mins: 120 }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            height: 24
+                            implicitWidth: focusLbl.implicitWidth + 12
+                            radius: 12
+                            color: focusArea.containsMouse ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.24) : Theme.bgPill
+                            border.color: Theme.borderDim
+                            border.width: 1
+                            Text {
+                                id: focusLbl
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                font.family: Theme.fontMono
+                                font.pixelSize: 9
+                                font.bold: true
+                                color: Theme.textSecondary
+                            }
+                            MouseArea {
+                                id: focusArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: NotificationService.enableTimedDnd(modelData.mins)
+                            }
                         }
                     }
 

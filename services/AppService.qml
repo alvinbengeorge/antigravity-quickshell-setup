@@ -167,4 +167,79 @@ Singleton {
 
         return scored.map(item => item.app);
     }
+
+    function normalizeToken(s) {
+        return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
+    function extractExecBinary(execString) {
+        const raw = String(execString || "").trim();
+        if (!raw) return "";
+        // Skip env wrappers like "env FOO=bar ..." or "flatpak run <appId>"
+        const parts = raw.split(/\s+/);
+        for (let i = 0; i < parts.length; i++) {
+            const p = parts[i];
+            if (p === "env" || p.indexOf("=") !== -1) continue;
+            if (p === "flatpak" && i + 2 < parts.length && parts[i + 1] === "run") {
+                return parts[i + 2].toLowerCase();
+            }
+            const slash = p.lastIndexOf("/");
+            return (slash !== -1 ? p.substring(slash + 1) : p).replace(/["']/g, "").toLowerCase();
+        }
+        return "";
+    }
+
+    function findRunningWindow(app) {
+        if (!app || !WindowService.windows || WindowService.windows.length === 0) return null;
+
+        const startup = (app.startupClass || "").toLowerCase().trim();
+        const appId = (app.id || "").toLowerCase().replace(/\.desktop$/, "").trim();
+        const appName = (app.name || "").toLowerCase().trim();
+        const execBin = extractExecBinary(app.execString);
+
+        const normStartup = normalizeToken(startup);
+        const normId = normalizeToken(appId);
+        const normExec = normalizeToken(execBin);
+        const normName = normalizeToken(appName);
+
+        let bestWin = null;
+        let bestScore = 0;
+
+        for (let i = 0; i < WindowService.windows.length; i++) {
+            const w = WindowService.windows[i];
+            if (!w || !w.address) continue;
+            // Ignore hidden scratchpad unless nothing else matches
+            if (w.workspace_id < 0 || w.class === "kitty-scratchpad") continue;
+
+            const wClass = (w.class || "").toLowerCase().trim();
+            const normClass = normalizeToken(wClass);
+
+            let score = 0;
+            if (startup && wClass === startup) score = 100;
+            else if (appId && wClass === appId) score = 98;
+            else if (execBin && wClass === execBin) score = 95;
+            else if (normStartup && normClass === normStartup) score = 90;
+            else if (normId && (normClass === normId || (normId.length >= 4 && normClass.indexOf(normId) !== -1) || (normClass.length >= 4 && normId.indexOf(normClass) !== -1))) score = 85;
+            else if (normExec && normExec.length >= 3 && (normClass === normExec || normClass.indexOf(normExec) !== -1)) score = 80;
+            else if (normName && normName.length >= 4 && normClass === normName) score = 70;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestWin = w;
+            }
+        }
+
+        return bestWin;
+    }
+
+    function launchOrFocus(app) {
+        if (!app) return false;
+        const win = findRunningWindow(app);
+        if (win && win.address) {
+            WindowService.focusWindow(win.address);
+            return true;
+        }
+        app.execute();
+        return false;
+    }
 }

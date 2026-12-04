@@ -147,6 +147,10 @@ fn main() {
             tools::create_custom_theme::run(&raw_args[1..]);
             return;
         }
+        "save_display_layout" => {
+            tools::save_display_layout::run(&raw_args[1..]);
+            return;
+        }
         _ => {}
     }
 
@@ -226,6 +230,9 @@ fn main() {
         }
         "create_custom_theme" | "create-custom-theme" | "custom-theme" => {
             tools::create_custom_theme::run(rest);
+        }
+        "save_display_layout" | "save-display-layout" | "display-layout" => {
+            tools::save_display_layout::run(rest);
         }
         "-V" | "--version" => {
             println!("agy-tools 0.1.0");

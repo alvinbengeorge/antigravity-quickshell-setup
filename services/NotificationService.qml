@@ -11,6 +11,8 @@ Singleton {
     property var activeToasts: []
     property int unreadCount: 0
     property bool dnd: false
+    property real dndUntilEpoch: 0
+    property int dndRemainingMinutes: 0
     property int nextToastId: 1
     property bool isLoaded: false
 
@@ -143,8 +145,42 @@ Singleton {
         root.saveState();
     }
 
+    Timer {
+        id: dndCountdownTimer
+        interval: 15000
+        repeat: true
+        running: root.dnd && root.dndUntilEpoch > 0
+        onTriggered: root.updateDndCountdown()
+    }
+
+    function updateDndCountdown() {
+        if (!root.dnd || root.dndUntilEpoch <= 0) {
+            root.dndRemainingMinutes = 0;
+            return;
+        }
+        const remMs = root.dndUntilEpoch - Date.now();
+        if (remMs <= 0) {
+            root.dnd = false;
+            root.dndUntilEpoch = 0;
+            root.dndRemainingMinutes = 0;
+            root.saveState();
+        } else {
+            root.dndRemainingMinutes = Math.max(1, Math.ceil(remMs / 60000));
+        }
+    }
+
+    function enableTimedDnd(minutes) {
+        root.dnd = true;
+        root.dndUntilEpoch = Date.now() + minutes * 60000;
+        root.dndRemainingMinutes = minutes;
+        root.activeToasts = [];
+        root.saveState();
+    }
+
     function toggleDnd() {
         root.dnd = !root.dnd;
+        root.dndUntilEpoch = 0;
+        root.dndRemainingMinutes = 0;
         if (root.dnd) {
             root.activeToasts = [];
         }

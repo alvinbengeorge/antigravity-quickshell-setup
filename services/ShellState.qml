@@ -17,6 +17,8 @@ Singleton {
     property string controlCenterTab: "controls"
     property bool wallpaperThemeDialogOpen: false
     property string wallpaperThemeTab: "wallpapers"
+    property bool displaySettingsOpen: false
+    property bool shortcutsOpen: false
     property bool dockerOpen: false
     property bool runnerOpen: false
     property bool windowSwitcherOpen: false
@@ -54,7 +56,7 @@ Singleton {
     onLiteModeChanged: {
         if (root.liteMode) {
             Quickshell.execDetached(["systemctl", "--user", "stop", "antigravity-remote"]);
-            Quickshell.execDetached(["pkill", "-f", "audio_beat_tracker.py"]);
+            Quickshell.execDetached(["pkill", "-f", "audio_beat_tracker"]);
         } else {
             Quickshell.execDetached(["systemctl", "--user", "start", "antigravity-remote"]);
         }
@@ -373,6 +375,20 @@ Singleton {
         root.systemMonitorOpen = false;
         root.mediaCardOpen = false;
         root.pieMenuOpen = false;
+        root.displaySettingsOpen = false;
+        root.shortcutsOpen = false;
+    }
+
+    function toggleDisplaySettings() {
+        const next = !root.displaySettingsOpen;
+        if (next) root.closeAll();
+        root.displaySettingsOpen = next;
+    }
+
+    function toggleShortcuts() {
+        const next = !root.shortcutsOpen;
+        if (next) root.closeAll();
+        root.shortcutsOpen = next;
     }
 
     function togglePieMenu() {
@@ -629,6 +645,21 @@ Singleton {
         function toggle(): void { root.toggleWallpaperThemeDialog(); }
         function show(): void { root.wallpaperThemeDialogOpen = true; }
         function hide(): void { root.wallpaperThemeDialogOpen = false; }
+    }
+
+    IpcHandler {
+        target: "displaySettings"
+        function toggle(): void { root.toggleDisplaySettings(); }
+        function show(): void { root.closeAll(); root.displaySettingsOpen = true; }
+        function hide(): void { root.displaySettingsOpen = false; }
+        function identify(): void { DisplayService.identify(); }
+    }
+
+    IpcHandler {
+        target: "shortcuts"
+        function toggle(): void { root.toggleShortcuts(); }
+        function show(): void { root.closeAll(); root.shortcutsOpen = true; }
+        function hide(): void { root.shortcutsOpen = false; }
     }
 
     IpcHandler {

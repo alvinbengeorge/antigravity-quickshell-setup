@@ -49,6 +49,8 @@ ShellRoot {
     SessionDialog {}
     ControlCenter {}
     WallpaperThemeDialog {}
+    DisplaySettingsDialog {}
+    ShortcutsCheatsheet {}
     DockerManager {}
     TaskRunner {}
     WindowSwitcher {}

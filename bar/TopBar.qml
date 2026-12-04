@@ -77,6 +77,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
+            FocusStatusPill {}
             SystemPill {}
             ClockPill {}
         }
