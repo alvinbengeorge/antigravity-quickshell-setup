@@ -213,7 +213,7 @@ hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + grave", hl.dsp.exec_cmd("~/.config/hypr/scripts/scratchpad.sh"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("nautilus"))
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("google-chrome || brave-browser || chromium"))
-hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("btop"))
+hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("kitty -e btop"))
 
 -- Quickshell & Launcher Overlays
 hl.bind(mainMod .. " + SUPER_L", hl.dsp.exec_cmd("qs -c antigravity ipc call search toggle"), { release = true })

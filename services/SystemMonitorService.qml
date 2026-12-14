@@ -37,6 +37,11 @@ Singleton {
     property var topByCpu: []
     property var topBySwap: []
 
+    property var cpuHistory: []
+    property var ramHistory: []
+    property var swapHistory: []
+    readonly property int maxHistory: 32
+
     property bool loading: false
     property string lastUpdated: "Just now"
     property string activeTab: "ram" // "ram", "cpu", "swap", "groups"
@@ -57,9 +62,24 @@ Singleton {
                     const raw = dataCollector.text.trim();
                     if (raw.length > 0) {
                         const data = JSON.parse(raw);
-                        if (data.cpu) root.cpu = data.cpu;
-                        if (data.ram) root.ram = data.ram;
-                        if (data.swap) root.swap = data.swap;
+                        if (data.cpu) {
+                            root.cpu = data.cpu;
+                            const nextCpu = root.cpuHistory.slice(-(root.maxHistory - 1));
+                            nextCpu.push(Number(data.cpu.percent || 0));
+                            root.cpuHistory = nextCpu;
+                        }
+                        if (data.ram) {
+                            root.ram = data.ram;
+                            const nextRam = root.ramHistory.slice(-(root.maxHistory - 1));
+                            nextRam.push(Number(data.ram.used_percent || 0));
+                            root.ramHistory = nextRam;
+                        }
+                        if (data.swap) {
+                            root.swap = data.swap;
+                            const nextSwap = root.swapHistory.slice(-(root.maxHistory - 1));
+                            nextSwap.push(Number(data.swap.used_percent || 0));
+                            root.swapHistory = nextSwap;
+                        }
                         root.groups = data.groups ?? [];
                         root.topByMem = data.top_by_mem ?? [];
                         root.topByCpu = data.top_by_cpu ?? [];
@@ -111,6 +131,18 @@ Singleton {
         // Run sync and attempt drop caches
         dropCachesProc.command = [root.binPath, "drop_caches"];
         dropCachesProc.running = true;
+    }
+
+    // ── Launch btop in Kitty ─────────────────────────────────────────────────
+    Process {
+        id: btopProc
+        running: false
+        command: ["kitty", "-e", "btop"]
+    }
+
+    function openBtop() {
+        btopProc.running = false;
+        btopProc.running = true;
     }
 
     // ── Manual Refresh ───────────────────────────────────────────────────────
