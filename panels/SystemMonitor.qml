@@ -25,19 +25,28 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.systemMonitorOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    property string activeTab: "ram" // "ram", "cpu", "swap", "groups"
-    property int selectedIndex: 0
+    // Top curved-arc metric index: 0 = CPU, 1 = RAM, 2 = SWAP
+    property int metricIndex: 1
+    // "metric" = show live graph for active top-arc metric; "process" = show full details of selected process
+    property string rightMode: "metric"
+    property int selectedProcessIndex: -1
     property string confirmKillPid: ""
     property string copyFeedback: ""
 
-    readonly property bool isGroupsTab: activeTab === "groups"
+    readonly property var metricsModel: [
+        { id: "cpu",  label: "CPU",  title: "CPU Usage",    icon: "cpu",        accent: Theme.accentEmerald },
+        { id: "ram",  label: "RAM",  title: "Memory (RAM)", icon: "layers",     accent: Theme.accentSky },
+        { id: "swap", label: "SWAP", title: "Swap Disk",    icon: "hard-drive", accent: Theme.accentAmber }
+    ]
+
+    readonly property var activeMetric: metricsModel[Math.max(0, Math.min(2, metricIndex))]
+    readonly property string activeTab: activeMetric.id
 
     readonly property var filteredItems: {
         const q = searchInput ? searchInput.text.toLowerCase().trim() : "";
         let rawList = [];
 
-        if (activeTab === "groups") rawList = SystemMonitorService.groups || [];
-        else if (activeTab === "cpu") rawList = SystemMonitorService.topByCpu || [];
+        if (activeTab === "cpu") rawList = SystemMonitorService.topByCpu || [];
         else if (activeTab === "swap") rawList = SystemMonitorService.topBySwap || [];
         else rawList = SystemMonitorService.topByMem || [];
 
@@ -52,22 +61,53 @@ PanelWindow {
         });
     }
 
-    readonly property var selectedItem: {
-        if (filteredItems.length === 0) return null;
-        const idx = Math.max(0, Math.min(selectedIndex, filteredItems.length - 1));
-        return filteredItems[idx];
+    readonly property var selectedProcess: {
+        if (selectedProcessIndex < 0 || selectedProcessIndex >= filteredItems.length) return null;
+        return filteredItems[selectedProcessIndex];
     }
 
-    function moveSelection(delta) {
-        if (filteredItems.length === 0) return;
-        selectedIndex = Math.max(0, Math.min(filteredItems.length - 1, selectedIndex + delta));
+    function selectMetric(idx) {
+        metricIndex = Math.max(0, Math.min(2, idx));
+        rightMode = "metric";
+        selectedProcessIndex = -1;
         confirmKillPid = "";
-        processList.positionViewAtIndex(selectedIndex, ListView.Contain);
+    }
+
+    function moveMetric(delta) {
+        selectMetric((metricIndex + delta + 3) % 3);
+    }
+
+    function selectProcess(idx) {
+        if (idx < 0 || idx >= filteredItems.length) return;
+        selectedProcessIndex = idx;
+        rightMode = "process";
+        confirmKillPid = "";
+        const item = filteredItems[idx];
+        if (item && item.pid) {
+            SystemMonitorService.inspectProcess(item.pid);
+        }
+        processList.positionViewAtIndex(selectedProcessIndex, ListView.Contain);
+    }
+
+    function moveProcessSelection(delta) {
+        if (filteredItems.length === 0) return;
+        let next = selectedProcessIndex + delta;
+        if (selectedProcessIndex < 0) next = delta > 0 ? 0 : filteredItems.length - 1;
+        next = Math.max(0, Math.min(filteredItems.length - 1, next));
+        selectProcess(next);
     }
 
     function flashCopied(label) {
         copyFeedback = label;
         copyFeedbackTimer.restart();
+    }
+
+    function syncInitialTab(tab) {
+        if (tab === "cpu") metricIndex = 0;
+        else if (tab === "swap") metricIndex = 2;
+        else metricIndex = 1;
+        rightMode = "metric";
+        selectedProcessIndex = -1;
     }
 
     Timer {
@@ -76,18 +116,12 @@ PanelWindow {
         onTriggered: monitorWindow.copyFeedback = ""
     }
 
-    onActiveTabChanged: {
-        selectedIndex = 0;
-        confirmKillPid = "";
-    }
-
     onVisibleChanged: {
         if (visible) {
             confirmKillPid = "";
             copyFeedback = "";
-            selectedIndex = 0;
             if (searchInput) searchInput.text = "";
-            activeTab = ShellState.systemMonitorInitialTab || "ram";
+            syncInitialTab(ShellState.systemMonitorInitialTab || "ram");
             SystemMonitorService.refresh();
             Qt.callLater(() => {
                 if (searchInput) searchInput.forceActiveFocus();
@@ -99,14 +133,14 @@ PanelWindow {
         target: ShellState
         function onSystemMonitorInitialTabChanged() {
             if (ShellState.systemMonitorInitialTab) {
-                monitorWindow.activeTab = ShellState.systemMonitorInitialTab;
+                monitorWindow.syncInitialTab(ShellState.systemMonitorInitialTab);
             }
         }
     }
 
-    // Inline reusable live sparkline component
-    component SparklineCanvas: Canvas {
-        id: spark
+    // Live Area Graph Canvas
+    component TelemetryGraphCanvas: Canvas {
+        id: graph
         property var values: []
         property color strokeColor: Theme.accentSky
 
@@ -118,42 +152,73 @@ PanelWindow {
         onPaint: {
             const ctx = getContext("2d");
             ctx.clearRect(0, 0, width, height);
+            if (width <= 8 || height <= 8) return;
+
+            const padL = 34;
+            const padR = 10;
+            const padT = 10;
+            const padB = 12;
+            const plotW = Math.max(10, width - padL - padR);
+            const plotH = Math.max(10, height - padT - padB);
+
+            ctx.font = "10px monospace";
+            ctx.textBaseline = "middle";
+            const levels = [0, 25, 50, 75, 100];
+            for (let l = 0; l < levels.length; l++) {
+                const pct = levels[l];
+                const gy = padT + plotH - (pct / 100) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(padL, gy);
+                ctx.lineTo(padL + plotW, gy);
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+                ctx.stroke();
+
+                ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+                ctx.fillText(pct + "%", 2, gy);
+            }
+
             const pts = values || [];
-            if (pts.length < 2 || width <= 4 || height <= 4) return;
+            if (pts.length < 2) return;
 
             const n = pts.length;
-            const padY = 4;
-            const usableH = height - padY * 2;
-            const stepX = width / Math.max(1, n - 1);
+            const stepX = plotW / Math.max(1, n - 1);
 
             ctx.beginPath();
             for (let i = 0; i < n; i++) {
                 const v = Math.max(0, Math.min(100, Number(pts[i] || 0)));
-                const px = i * stepX;
-                const py = height - padY - (v / 100) * usableH;
+                const px = padL + i * stepX;
+                const py = padT + plotH - (v / 100) * plotH;
                 if (i === 0) ctx.moveTo(px, py);
                 else ctx.lineTo(px, py);
             }
 
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 2.4;
             ctx.strokeStyle = strokeColor;
             ctx.lineJoin = "round";
             ctx.lineCap = "round";
             ctx.stroke();
 
-            // Fill gradient under curve
-            ctx.lineTo((n - 1) * stepX, height);
-            ctx.lineTo(0, height);
+            ctx.lineTo(padL + (n - 1) * stepX, padT + plotH);
+            ctx.lineTo(padL, padT + plotH);
             ctx.closePath();
-            const grad = ctx.createLinearGradient(0, 0, 0, height);
-            grad.addColorStop(0, Qt.rgba(strokeColor.r, strokeColor.g, strokeColor.b, 0.28));
+            const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+            grad.addColorStop(0, Qt.rgba(strokeColor.r, strokeColor.g, strokeColor.b, 0.34));
             grad.addColorStop(1, Qt.rgba(strokeColor.r, strokeColor.g, strokeColor.b, 0.02));
             ctx.fillStyle = grad;
+            ctx.fill();
+
+            const lastVal = Math.max(0, Math.min(100, Number(pts[n - 1] || 0)));
+            const endX = padL + (n - 1) * stepX;
+            const endY = padT + plotH - (lastVal / 100) * plotH;
+            ctx.beginPath();
+            ctx.arc(endX, endY, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = strokeColor;
             ctx.fill();
         }
     }
 
-    // Backdrop
+    // Full-screen Backdrop Scrim (identical to Omnibar)
     MouseArea {
         anchors.fill: parent
         onClicked: {
@@ -167,1090 +232,1063 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.48
+            opacity: 0.68
         }
     }
 
-    // Main Centered Liquid Glass Telemetry Studio
-    Rectangle {
-        id: menuCard
-        width: Math.min(1020, monitorWindow.width - 48)
-        height: Math.min(720, monitorWindow.height - 84)
-        anchors.centerIn: parent
-        radius: 26
-        clip: true
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
+    // ── 1. TOP CENTERED FLOATING PILL (Omnibar-style) ────────────────────────
+    Item {
+        id: topPillContainer
+        width: Math.min(760, monitorWindow.width - 80)
+        height: 92
+        anchors.top: parent.top
+        anchors.topMargin: 52
+        anchors.horizontalCenter: parent.horizontalCenter
 
-        LiquidGlassSurface {
+        MouseArea { anchors.fill: parent }
+
+        Rectangle {
+            anchors.fill: parent
             radius: 26
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentSky
-            showShadow: true
-        }
+            color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
+            border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
+            border.width: ShellState.glassEnabled ? 0 : 1
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {
-                if (monitorWindow.confirmKillPid !== "") {
-                    monitorWindow.confirmKillPid = "";
-                }
+            LiquidGlassSurface {
+                radius: 26
+                visible: ShellState.glassEnabled
+                accentColor: monitorWindow.activeMetric.accent
+                showShadow: true
             }
-        }
 
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 20
-            spacing: 14
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 18
+                anchors.rightMargin: 16
+                anchors.topMargin: 10
+                anchors.bottomMargin: 8
+                spacing: 6
 
-            // ── Header Row ───────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Rectangle {
-                    width: 38
-                    height: 38
-                    radius: 12
-                    color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.14)
-                    border.color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.35)
-                    border.width: 1
+                // Search Row
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
 
                     Icon {
-                        anchors.centerIn: parent
                         name: "activity"
-                        size: 18
-                        color: Theme.accentSky
+                        size: 17
+                        color: monitorWindow.activeMetric.accent
                     }
-                }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
+                    TextInput {
+                        id: searchInput
+                        Layout.fillWidth: true
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 15
+                        color: Theme.textPrimary
+                        clip: true
+                        selectByMouse: true
 
-                    RowLayout {
-                        spacing: 8
-                        Text {
-                            text: "System Telemetry"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 16
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        Rectangle {
-                            height: 20
-                            radius: 10
-                            implicitWidth: liveRow.implicitWidth + 14
-                            color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.14)
-                            border.color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.30)
-                            border.width: 1
-
-                            RowLayout {
-                                id: liveRow
-                                anchors.centerIn: parent
-                                spacing: 5
-
-                                Rectangle {
-                                    width: 6
-                                    height: 6
-                                    radius: 3
-                                    color: SystemMonitorService.loading ? Theme.accentAmber : Theme.accentEmerald
-                                }
-
-                                Text {
-                                    text: `LIVE • ${SystemMonitorService.lastUpdated}`
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                    color: Theme.textSecondary
-                                }
+                        onTextChanged: {
+                            if (monitorWindow.selectedProcessIndex >= monitorWindow.filteredItems.length) {
+                                monitorWindow.selectedProcessIndex = monitorWindow.filteredItems.length > 0 ? 0 : -1;
                             }
                         }
 
-                        // Swap/Memory Pressure Warning Pill
-                        Rectangle {
-                            height: 20
-                            radius: 10
-                            visible: (SystemMonitorService.ram.used_percent || 0) >= 85 || (SystemMonitorService.swap.used_percent || 0) >= 60
-                            implicitWidth: warnTxt.implicitWidth + 14
-                            color: Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.18)
-                            border.color: Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.45)
-                            border.width: 1
+                        Keys.onLeftPressed: {
+                            if (text.length === 0) monitorWindow.moveMetric(-1);
+                        }
+                        Keys.onRightPressed: {
+                            if (text.length === 0) monitorWindow.moveMetric(1);
+                        }
+                        Keys.onUpPressed: monitorWindow.moveProcessSelection(-1)
+                        Keys.onDownPressed: monitorWindow.moveProcessSelection(1)
+                        Keys.onEscapePressed: {
+                            if (monitorWindow.confirmKillPid !== "") {
+                                monitorWindow.confirmKillPid = "";
+                            } else if (monitorWindow.rightMode === "process") {
+                                monitorWindow.rightMode = "metric";
+                                monitorWindow.selectedProcessIndex = -1;
+                            } else if (text.length > 0) {
+                                text = "";
+                            } else {
+                                ShellState.systemMonitorOpen = false;
+                            }
+                        }
 
+                        Text {
+                            text: "Filter processes, commands, or PIDs..."
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 15
+                            color: Theme.textMuted
+                            opacity: 0.55
+                            visible: searchInput.text.length === 0
+                        }
+                    }
+
+                    Rectangle {
+                        height: 22
+                        radius: 11
+                        implicitWidth: livePillRow.implicitWidth + 14
+                        color: Qt.rgba(monitorWindow.activeMetric.accent.r, monitorWindow.activeMetric.accent.g, monitorWindow.activeMetric.accent.b, 0.14)
+                        border.color: Qt.rgba(monitorWindow.activeMetric.accent.r, monitorWindow.activeMetric.accent.g, monitorWindow.activeMetric.accent.b, 0.35)
+                        border.width: 1
+
+                        RowLayout {
+                            id: livePillRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Rectangle {
+                                width: 6; height: 6; radius: 3
+                                color: SystemMonitorService.loading ? Theme.accentAmber : Theme.accentEmerald
+                            }
                             Text {
-                                id: warnTxt
-                                anchors.centerIn: parent
-                                text: "HIGH MEMORY PRESSURE"
+                                text: `SYSMON • ${SystemMonitorService.lastUpdated}`
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: Theme.accentRose
+                                color: Theme.textSecondary
                             }
                         }
                     }
 
-                    Text {
-                        text: `${SystemMonitorService.cpu.cores} Cores • ${(SystemMonitorService.ram.total_mb / 1024).toFixed(1)} GB RAM • Load ${SystemMonitorService.cpu.load_1} / ${SystemMonitorService.cpu.load_5} / ${SystemMonitorService.cpu.load_15}`
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        color: Theme.textMuted
-                    }
-                }
-
-                // Launch btop in Kitty Button
-                Rectangle {
-                    height: 32
-                    radius: 10
-                    implicitWidth: btopBtnRow.implicitWidth + 18
-                    color: btopMouse.containsMouse ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.22) : Theme.bgCard
-                    border.color: btopMouse.containsMouse ? Theme.accentViolet : Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        id: btopBtnRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Icon {
-                            name: "terminal"
-                            size: 13
-                            color: Theme.accentViolet
-                        }
-
-                        Text {
-                            text: "btop"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: btopMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            ShellState.systemMonitorOpen = false;
-                            SystemMonitorService.openBtop();
-                        }
-                    }
-                }
-
-                // Refresh Button
-                Rectangle {
-                    width: 32
-                    height: 32
-                    radius: 10
-                    color: refreshMouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
-
                     Icon {
-                        anchors.centerIn: parent
-                        name: "refresh-cw"
-                        size: 14
-                        color: SystemMonitorService.loading ? Theme.accentAmber : Theme.textSecondary
-                        rotation: SystemMonitorService.loading ? 360 : 0
-                        Behavior on rotation { NumberAnimation { duration: 500 } }
-                    }
-
-                    MouseArea {
-                        id: refreshMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: SystemMonitorService.refresh()
-                    }
-                }
-
-                // Close Button
-                Rectangle {
-                    width: 32
-                    height: 32
-                    radius: 10
-                    color: closeMouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
-
-                    Icon {
-                        anchors.centerIn: parent
                         name: "x"
                         size: 14
-                        color: closeMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.systemMonitorOpen = false
+                        color: Theme.textMuted
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (searchInput.text.length > 0) searchInput.text = "";
+                                else ShellState.systemMonitorOpen = false;
+                            }
+                        }
                     }
                 }
-            }
 
-            // ── Top Live Sparkline Telemetry Cards ───────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                // 1. RAM Sparkline Card
-                Rectangle {
+                // Quick Action Chips Row (like Omnibar's @file / @time chips)
+                RowLayout {
                     Layout.fillWidth: true
-                    height: 106
-                    radius: 16
-                    color: monitorWindow.activeTab === "ram" ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.10) : Theme.bgCard
-                    border.color: monitorWindow.activeTab === "ram" ? Theme.accentSky : Theme.borderDim
-                    border.width: monitorWindow.activeTab === "ram" ? 1.5 : 1
-                    clip: true
+                    spacing: 8
 
-                    SparklineCanvas {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 46
-                        values: SystemMonitorService.ramHistory
-                        strokeColor: (SystemMonitorService.ram.used_percent || 0) > 85 ? Theme.accentRose : Theme.accentSky
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 4
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "MEMORY (RAM)"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.textMuted
-                            }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: `${SystemMonitorService.ram.used_percent || 0}%`
-                                font.family: Theme.fontMono
-                                font.pixelSize: 15
-                                font.bold: true
-                                color: (SystemMonitorService.ram.used_percent || 0) > 85 ? Theme.accentRose : ((SystemMonitorService.ram.used_percent || 0) > 70 ? Theme.accentAmber : Theme.accentSky)
-                            }
-                        }
-
-                        Text {
-                            text: `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(1)} GB used • ${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(1)} GB avail`
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            color: Theme.textPrimary
-                        }
-
-                        Item { Layout.fillHeight: true }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: monitorWindow.activeTab = "ram"
-                    }
-                }
-
-                // 2. CPU Sparkline Card
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 106
-                    radius: 16
-                    color: monitorWindow.activeTab === "cpu" ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.10) : Theme.bgCard
-                    border.color: monitorWindow.activeTab === "cpu" ? Theme.accentEmerald : Theme.borderDim
-                    border.width: monitorWindow.activeTab === "cpu" ? 1.5 : 1
-                    clip: true
-
-                    SparklineCanvas {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 46
-                        values: SystemMonitorService.cpuHistory
-                        strokeColor: (SystemMonitorService.cpu.percent || 0) > 80 ? Theme.accentRose : ((SystemMonitorService.cpu.percent || 0) > 50 ? Theme.accentAmber : Theme.accentEmerald)
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 4
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "CPU LOAD"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.textMuted
-                            }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: `${(SystemMonitorService.cpu.percent || 0).toFixed(1)}%`
-                                font.family: Theme.fontMono
-                                font.pixelSize: 15
-                                font.bold: true
-                                color: (SystemMonitorService.cpu.percent || 0) > 80 ? Theme.accentRose : ((SystemMonitorService.cpu.percent || 0) > 50 ? Theme.accentAmber : Theme.accentEmerald)
-                            }
-                        }
-
-                        Text {
-                            text: `1m: ${SystemMonitorService.cpu.load_1} • 5m: ${SystemMonitorService.cpu.load_5}`
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            color: Theme.textPrimary
-                        }
-
-                        Item { Layout.fillHeight: true }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: monitorWindow.activeTab = "cpu"
-                    }
-                }
-
-                // 3. SWAP Sparkline Card
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 106
-                    radius: 16
-                    color: monitorWindow.activeTab === "swap" ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.10) : Theme.bgCard
-                    border.color: monitorWindow.activeTab === "swap" ? Theme.accentAmber : Theme.borderDim
-                    border.width: monitorWindow.activeTab === "swap" ? 1.5 : 1
-                    clip: true
-
-                    SparklineCanvas {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 46
-                        values: SystemMonitorService.swapHistory
-                        strokeColor: (SystemMonitorService.swap.used_percent || 0) > 60 ? Theme.accentRose : Theme.accentAmber
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 4
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "SWAP DISK"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.textMuted
-                            }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: `${SystemMonitorService.swap.used_percent || 0}%`
-                                font.family: Theme.fontMono
-                                font.pixelSize: 15
-                                font.bold: true
-                                color: (SystemMonitorService.swap.used_percent || 0) > 60 ? Theme.accentRose : ((SystemMonitorService.swap.used_percent || 0) > 25 ? Theme.accentAmber : Theme.textSecondary)
-                            }
-                        }
-
-                        Text {
-                            text: `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(1)} GB used • ${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(1)} GB free`
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            color: Theme.textPrimary
-                        }
-
-                        Item { Layout.fillHeight: true }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: monitorWindow.activeTab = "swap"
-                    }
-                }
-            }
-
-            // ── Tabs + Filter Bar ────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Rectangle {
-                    height: 36
-                    radius: 12
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
-                    implicitWidth: tabPillRow.implicitWidth + 10
-
-                    RowLayout {
-                        id: tabPillRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Repeater {
-                            model: [
-                                { id: "ram", label: "RAM", accent: Theme.accentSky },
-                                { id: "cpu", label: "CPU", accent: Theme.accentEmerald },
-                                { id: "swap", label: "Swap", accent: Theme.accentAmber },
-                                { id: "groups", label: "App Groups", accent: Theme.accentViolet }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool active: monitorWindow.activeTab === modelData.id
-                                height: 28
-                                radius: 9
-                                implicitWidth: tabTxt.implicitWidth + 18
-                                color: active ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.18) : "transparent"
-                                border.color: active ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.45) : "transparent"
-                                border.width: 1
-
-                                Text {
-                                    id: tabTxt
-                                    anchors.centerIn: parent
-                                    text: modelData.label
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: active
-                                    color: active ? modelData.accent : Theme.textMuted
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: monitorWindow.activeTab = modelData.id
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Filter Search Box
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 36
-                    radius: 12
-                    color: Theme.bgCard
-                    border.color: searchInput.activeFocus ? Theme.accentSky : Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 10
-                        spacing: 8
-
-                        Icon {
-                            name: "search"
-                            size: 14
-                            color: Theme.textMuted
-                        }
-
-                        TextInput {
-                            id: searchInput
-                            Layout.fillWidth: true
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            color: Theme.textPrimary
-                            clip: true
-                            selectByMouse: true
-
-                            onTextChanged: monitorWindow.selectedIndex = 0
-
-                            Keys.onUpPressed: monitorWindow.moveSelection(-1)
-                            Keys.onDownPressed: monitorWindow.moveSelection(1)
-                            Keys.onEscapePressed: {
-                                if (monitorWindow.confirmKillPid !== "") {
-                                    monitorWindow.confirmKillPid = "";
-                                } else if (text.length > 0) {
-                                    text = "";
-                                } else {
-                                    ShellState.systemMonitorOpen = false;
-                                }
-                            }
-
-                            Text {
-                                text: "Filter processes, commands, or PIDs... (↑/↓ select)"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 12
-                                color: Theme.textMuted
-                                opacity: 0.6
-                                visible: searchInput.text.length === 0
-                            }
-                        }
-
-                        Icon {
-                            name: "x"
-                            size: 13
-                            color: Theme.textMuted
-                            visible: searchInput.text.length > 0
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: searchInput.text = ""
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Main Split View: Process List + Inspector ────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 14
-
-                // LEFT: Process / Group List
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 16
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
-                    clip: true
-
-                    ListView {
-                        id: processList
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 6
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: monitorWindow.filteredItems
-
-                        ScrollBar.vertical: ScrollBar {
-                            active: processList.moving || processList.flicking
-                            policy: ScrollBar.AsNeeded
-                        }
-
+                    // CPU / RAM / SWAP quick chips + btop + Drop Caches
+                    Repeater {
+                        model: monitorWindow.metricsModel
                         delegate: Rectangle {
-                            id: procRow
                             required property var modelData
                             required property int index
-
-                            readonly property bool isSelected: index === monitorWindow.selectedIndex
-                            readonly property bool isGroup: monitorWindow.isGroupsTab
-                            readonly property real primaryRatio: {
-                                if (monitorWindow.activeTab === "cpu") return Math.max(0, Math.min(1, (modelData.cpu || 0) / 100));
-                                if (monitorWindow.activeTab === "swap") return Math.max(0, Math.min(1, (modelData.swap_mb || 0) / Math.max(1, SystemMonitorService.swap.used_mb || 1000)));
-                                return Math.max(0, Math.min(1, (modelData.rss_mb || 0) / Math.max(1, SystemMonitorService.ram.total_mb || 4000)));
-                            }
-
-                            width: processList.width
-                            height: 56
+                            readonly property bool active: monitorWindow.metricIndex === index && monitorWindow.rightMode === "metric"
+                            height: 24
                             radius: 12
-                            color: isSelected
-                                ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.14)
-                                : (rowHover.containsMouse ? Theme.bgHover : Qt.rgba(1, 1, 1, 0.02))
-                            border.color: isSelected
-                                ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.55)
-                                : Theme.borderDim
-                            border.width: isSelected ? 1.5 : 1
+                            implicitWidth: chipRow.implicitWidth + 16
+                            color: active
+                                ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.22)
+                                : (chipMouse.containsMouse ? Theme.bgHover : Qt.rgba(1, 1, 1, 0.05))
+                            border.color: active ? modelData.accent : Theme.borderDim
+                            border.width: 1
 
-                            // Bottom mini intensity bar
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.bottom: parent.bottom
-                                anchors.leftMargin: 10
-                                anchors.bottomMargin: 3
-                                height: 2
-                                radius: 1
-                                width: Math.max(8, (parent.width - 20) * procRow.primaryRatio)
-                                color: monitorWindow.activeTab === "cpu"
-                                    ? ((modelData.cpu || 0) > 50 ? Theme.accentRose : Theme.accentEmerald)
-                                    : (monitorWindow.activeTab === "swap" ? Theme.accentAmber : Theme.accentSky)
-                                opacity: 0.75
+                            RowLayout {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: 5
+                                Icon { name: modelData.icon; size: 11; color: modelData.accent }
+                                Text {
+                                    text: modelData.label
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.bold: active
+                                    color: active ? modelData.accent : Theme.textSecondary
+                                }
                             }
+
+                            MouseArea {
+                                id: chipMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: monitorWindow.selectMetric(index)
+                            }
+                        }
+                    }
+
+                    // Memory Pressure Badge
+                    Rectangle {
+                        height: 24
+                        radius: 12
+                        visible: (SystemMonitorService.ram.used_percent || 0) >= 85 || (SystemMonitorService.swap.used_percent || 0) >= 60
+                        implicitWidth: pressureTxt.implicitWidth + 14
+                        color: Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.20)
+                        border.color: Theme.accentRose
+                        border.width: 1
+
+                        Text {
+                            id: pressureTxt
+                            anchors.centerIn: parent
+                            text: "HIGH SWAP/RAM"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.accentRose
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // Drop Caches Chip
+                    Rectangle {
+                        height: 24
+                        radius: 12
+                        implicitWidth: dcRow.implicitWidth + 14
+                        color: dcMouse.containsMouse ? Theme.bgHover : Qt.rgba(1, 1, 1, 0.05)
+                        border.color: Theme.borderDim
+                        border.width: 1
+
+                        RowLayout {
+                            id: dcRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Icon { name: "trash-2"; size: 11; color: Theme.accentAmber }
+                            Text { text: "Drop Caches"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textSecondary }
+                        }
+
+                        MouseArea {
+                            id: dcMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: SystemMonitorService.dropCaches()
+                        }
+                    }
+
+                    // btop in Kitty Chip
+                    Rectangle {
+                        height: 24
+                        radius: 12
+                        implicitWidth: btopRow.implicitWidth + 14
+                        color: btopMouse.containsMouse ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.22) : Qt.rgba(1, 1, 1, 0.05)
+                        border.color: btopMouse.containsMouse ? Theme.accentViolet : Theme.borderDim
+                        border.width: 1
+
+                        RowLayout {
+                            id: btopRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Icon { name: "terminal"; size: 11; color: Theme.accentViolet }
+                            Text { text: "btop"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary }
+                        }
+
+                        MouseArea {
+                            id: btopMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ShellState.systemMonitorOpen = false;
+                                SystemMonitorService.openBtop();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 2. FULL-SCREEN FLOATING STAGE (No outer card, identical to Omnibar) ──
+    RowLayout {
+        id: mainStage
+        width: Math.min(1100, monitorWindow.width - 72)
+        height: Math.min(580, monitorWindow.height - 200)
+        anchors.top: topPillContainer.bottom
+        anchors.topMargin: 28
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 28
+
+        // ── LEFT FLOATING COLUMN: Top Vertical Curved-Arc (CPU/RAM/SWAP) + Non-Arc Individual Cards ──
+        ColumnLayout {
+            Layout.preferredWidth: 430
+            Layout.minimumWidth: 430
+            Layout.maximumWidth: 430
+            Layout.fillHeight: true
+            spacing: 12
+
+            // TOP: Floating Vertical Curved-Arc (CPU, RAM, SWAP)
+            Item {
+                id: topArcViewport
+                Layout.fillWidth: true
+                Layout.preferredHeight: 215
+                clip: true
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.NoButton
+                    onWheel: wheel => {
+                        if (wheel.angleDelta.y < 0) monitorWindow.moveMetric(1);
+                        else monitorWindow.moveMetric(-1);
+                    }
+                }
+
+                Repeater {
+                    model: monitorWindow.metricsModel
+                    delegate: Item {
+                        id: metricArcItem
+                        required property var modelData
+                        required property int index
+
+                        readonly property int diff: index - monitorWindow.metricIndex
+                        readonly property int absDiff: Math.abs(diff)
+                        readonly property bool isSelected: diff === 0
+
+                        readonly property string metricValText: {
+                            if (modelData.id === "cpu") return `${(SystemMonitorService.cpu.percent || 0).toFixed(1)}%`;
+                            if (modelData.id === "swap") return `${SystemMonitorService.swap.used_percent || 0}%`;
+                            return `${SystemMonitorService.ram.used_percent || 0}%`;
+                        }
+
+                        readonly property string metricSubText: {
+                            if (modelData.id === "cpu") return `${SystemMonitorService.cpu.cores} Cores • Load ${SystemMonitorService.cpu.load_1 || 0}`;
+                            if (modelData.id === "swap") return `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(1)} GB / ${((SystemMonitorService.swap.total_mb || 0) / 1024).toFixed(0)} GB`;
+                            return `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(1)} GB / ${((SystemMonitorService.ram.total_mb || 0) / 1024).toFixed(1)} GB`;
+                        }
+
+                        // Exact same non-wrapping vertical curved-arc math as Omnibar
+                        readonly property real angleRad: Math.max(-1.25, Math.min(1.25, diff * 0.36))
+                        readonly property real arcRadius: 200
+                        readonly property real cardW: isSelected ? 344 : 310
+                        readonly property real cardH: isSelected ? 68 : 56
+                        readonly property real centerY: (topArcViewport.height - cardH) / 2
+
+                        width: cardW
+                        height: cardH
+                        x: 10 + (Math.cos(angleRad) * arcRadius - (arcRadius - 54))
+                        y: centerY + diff * 66
+                        z: 20 - absDiff
+                        scale: isSelected ? 1.0 : 0.90
+                        opacity: isSelected ? 1.0 : 0.65
+
+                        Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                        Behavior on y { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: parent.width + 10
+                            height: parent.height + 10
+                            radius: 22
+                            visible: metricArcItem.isSelected
+                            color: modelData.accent
+                            opacity: monitorWindow.rightMode === "metric" ? 0.18 : 0.08
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 17
+                            color: metricArcItem.isSelected
+                                ? Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.92)
+                                : Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, 0.72)
+                            border.color: metricArcItem.isSelected ? modelData.accent : Theme.borderDim
+                            border.width: metricArcItem.isSelected ? 1.8 : 1
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 10
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                spacing: 12
 
                                 Rectangle {
-                                    width: 32
-                                    height: 32
-                                    radius: 9
-                                    color: Theme.bgSurface
-                                    border.color: Theme.borderDim
+                                    width: metricArcItem.isSelected ? 38 : 32
+                                    height: metricArcItem.isSelected ? 38 : 32
+                                    radius: 10
+                                    color: Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.14)
+                                    border.color: Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.35)
                                     border.width: 1
 
                                     Icon {
                                         anchors.centerIn: parent
-                                        name: modelData.icon || "activity"
-                                        size: 15
-                                        color: procRow.isSelected ? Theme.accentSky : Theme.textSecondary
+                                        name: modelData.icon
+                                        size: metricArcItem.isSelected ? 18 : 15
+                                        color: modelData.accent
                                     }
                                 }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 2
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        Text {
-                                            text: modelData.name || "Unknown"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 12
-                                            font.bold: true
-                                            color: Theme.textPrimary
-                                            elide: Text.ElideRight
-                                            Layout.maximumWidth: 230
-                                        }
-
-                                        Rectangle {
-                                            visible: !procRow.isGroup
-                                            height: 16
-                                            radius: 4
-                                            implicitWidth: pidTag.implicitWidth + 8
-                                            color: Theme.bgSurface
-
-                                            Text {
-                                                id: pidTag
-                                                anchors.centerIn: parent
-                                                text: `${modelData.pid || ""}`
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 9
-                                                color: Theme.textMuted
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: procRow.isGroup
-                                            height: 16
-                                            radius: 4
-                                            implicitWidth: cntTag.implicitWidth + 8
-                                            color: Theme.bgSurface
-
-                                            Text {
-                                                id: cntTag
-                                                anchors.centerIn: parent
-                                                text: `${modelData.count || 0} procs`
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 9
-                                                color: Theme.accentViolet
-                                            }
-                                        }
-                                    }
-
+                                    spacing: 1
                                     Text {
-                                        Layout.fillWidth: true
-                                        text: procRow.isGroup
-                                            ? `${modelData.percent_ram || 0}% of total RAM`
-                                            : (modelData.command || modelData.category || "")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        color: Theme.textMuted
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    spacing: 2
-
-                                    Text {
-                                        Layout.alignment: Qt.AlignRight
-                                        text: monitorWindow.activeTab === "cpu"
-                                            ? `${(modelData.cpu || 0).toFixed(1)}% CPU`
-                                            : (monitorWindow.activeTab === "swap"
-                                                ? `${(modelData.swap_mb || 0).toFixed(0)} MB SWAP`
-                                                : `${(modelData.rss_mb || 0).toFixed(0)} MB`)
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
+                                        text: modelData.title
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: metricArcItem.isSelected ? 14 : 12
                                         font.bold: true
                                         color: Theme.textPrimary
                                     }
-
                                     Text {
-                                        Layout.alignment: Qt.AlignRight
-                                        text: monitorWindow.activeTab === "cpu"
-                                            ? `${(modelData.rss_mb || 0).toFixed(0)} MB RAM`
-                                            : `${(modelData.cpu || 0).toFixed(1)}% CPU`
+                                        text: metricArcItem.metricSubText
                                         font.family: Theme.fontMono
                                         font.pixelSize: 10
                                         color: Theme.textMuted
                                     }
                                 }
-                            }
-
-                            MouseArea {
-                                id: rowHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    monitorWindow.selectedIndex = procRow.index;
-                                    monitorWindow.confirmKillPid = "";
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: monitorWindow.filteredItems.length === 0
-                        text: SystemMonitorService.loading ? "Scanning processes..." : "No matching processes"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 13
-                        color: Theme.textMuted
-                    }
-                }
-
-                // RIGHT: Live Process / Group Inspector Pane
-                Rectangle {
-                    Layout.preferredWidth: 330
-                    Layout.fillHeight: true
-                    radius: 16
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 16
-                        spacing: 14
-                        visible: monitorWindow.selectedItem !== null
-
-                        // Selected Header
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            Rectangle {
-                                width: 42
-                                height: 42
-                                radius: 12
-                                color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.14)
-                                border.color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.35)
-                                border.width: 1
-
-                                Icon {
-                                    anchors.centerIn: parent
-                                    name: (monitorWindow.selectedItem && monitorWindow.selectedItem.icon) || "activity"
-                                    size: 20
-                                    color: Theme.accentSky
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
 
                                 Text {
-                                    Layout.fillWidth: true
-                                    text: monitorWindow.selectedItem ? (monitorWindow.selectedItem.name || "Unknown") : ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 15
+                                    text: metricArcItem.metricValText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: metricArcItem.isSelected ? 16 : 13
                                     font.bold: true
-                                    color: Theme.textPrimary
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    text: monitorWindow.isGroupsTab
-                                        ? `Group • ${monitorWindow.selectedItem ? monitorWindow.selectedItem.count : 0} processes`
-                                        : `PID ${monitorWindow.selectedItem ? monitorWindow.selectedItem.pid : ""} • ${(monitorWindow.selectedItem && monitorWindow.selectedItem.category) || "Process"}`
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 11
-                                    color: Theme.textMuted
-                                }
-                            }
-                        }
-
-                        // Resource Gauges
-                        Rectangle {
-                            Layout.fillWidth: true
-                            radius: 12
-                            color: Theme.bgSurface
-                            border.color: Theme.borderDim
-                            border.width: 1
-                            implicitHeight: gaugeCol.implicitHeight + 24
-
-                            ColumnLayout {
-                                id: gaugeCol
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                spacing: 10
-
-                                // CPU Gauge
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text { text: "CPU"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted }
-                                        Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: `${monitorWindow.selectedItem ? (monitorWindow.selectedItem.cpu || 0).toFixed(1) : "0.0"}%`
-                                            font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true
-                                            color: Theme.accentEmerald
-                                        }
-                                    }
-                                    Rectangle {
-                                        Layout.fillWidth: true; height: 6; radius: 3; color: Theme.bgCard
-                                        Rectangle {
-                                            height: parent.height; radius: 3
-                                            width: parent.width * Math.max(0, Math.min(1, (monitorWindow.selectedItem ? (monitorWindow.selectedItem.cpu || 0) : 0) / 100))
-                                            color: Theme.accentEmerald
-                                        }
-                                    }
-                                }
-
-                                // RAM Gauge
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text { text: "RAM (RSS)"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted }
-                                        Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: `${monitorWindow.selectedItem ? (monitorWindow.selectedItem.rss_mb || 0).toFixed(1) : "0.0"} MB`
-                                            font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true
-                                            color: Theme.accentSky
-                                        }
-                                    }
-                                    Rectangle {
-                                        Layout.fillWidth: true; height: 6; radius: 3; color: Theme.bgCard
-                                        Rectangle {
-                                            height: parent.height; radius: 3
-                                            width: parent.width * Math.max(0, Math.min(1, (monitorWindow.selectedItem ? (monitorWindow.selectedItem.rss_mb || 0) : 0) / Math.max(1, SystemMonitorService.ram.total_mb || 4000)))
-                                            color: Theme.accentSky
-                                        }
-                                    }
-                                }
-
-                                // Swap Gauge
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text { text: "SWAP"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted }
-                                        Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: `${monitorWindow.selectedItem ? (monitorWindow.selectedItem.swap_mb || 0).toFixed(1) : "0.0"} MB`
-                                            font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true
-                                            color: Theme.accentAmber
-                                        }
-                                    }
-                                    Rectangle {
-                                        Layout.fillWidth: true; height: 6; radius: 3; color: Theme.bgCard
-                                        Rectangle {
-                                            height: parent.height; radius: 3
-                                            width: parent.width * Math.max(0, Math.min(1, (monitorWindow.selectedItem ? (monitorWindow.selectedItem.swap_mb || 0) : 0) / Math.max(1, SystemMonitorService.swap.used_mb || 2000)))
-                                            color: Theme.accentAmber
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Command Line Box
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: !monitorWindow.isGroupsTab
-                            radius: 12
-                            color: Theme.bgSurface
-                            border.color: Theme.borderDim
-                            border.width: 1
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                spacing: 6
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text {
-                                        text: "COMMAND"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: Theme.textMuted
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Text {
-                                        text: monitorWindow.copyFeedback || "Click to copy"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        color: monitorWindow.copyFeedback ? Theme.accentEmerald : Theme.textMuted
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    text: (monitorWindow.selectedItem && monitorWindow.selectedItem.command) || "No command metadata"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 10
-                                    color: Theme.textSecondary
-                                    wrapMode: Text.WrapAnywhere
-                                    elide: Text.ElideRight
+                                    color: modelData.accent
                                 }
                             }
 
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (monitorWindow.selectedItem && monitorWindow.selectedItem.command) {
-                                        Quickshell.clipboardText = monitorWindow.selectedItem.command;
-                                        monitorWindow.flashCopied("Copied!");
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            Layout.fillHeight: true
-                            visible: monitorWindow.isGroupsTab
-                        }
-
-                        // Process Kill Actions
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            visible: !monitorWindow.isGroupsTab && monitorWindow.selectedItem !== null
-
-                            // Graceful SIGTERM
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 34
-                                radius: 10
-                                color: termMouse.containsMouse ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.22) : Theme.bgSurface
-                                border.color: Theme.accentAmber
-                                border.width: 1
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Terminate"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                    color: Theme.accentAmber
-                                }
-
-                                MouseArea {
-                                    id: termMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (monitorWindow.selectedItem && monitorWindow.selectedItem.pid) {
-                                            SystemMonitorService.killProcess(monitorWindow.selectedItem.pid, false);
-                                            monitorWindow.confirmKillPid = "";
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 2-step Force Kill (SIGKILL)
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 34
-                                radius: 10
-                                readonly property bool confirming: monitorWindow.selectedItem && monitorWindow.confirmKillPid === String(monitorWindow.selectedItem.pid)
-                                color: confirming ? Theme.accentRose : (killMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.20) : Theme.bgSurface)
-                                border.color: Theme.accentRose
-                                border.width: 1
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: parent.confirming ? "Confirm Kill!" : "Force Kill"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                    color: parent.confirming ? "#FFFFFF" : Theme.accentRose
-                                }
-
-                                MouseArea {
-                                    id: killMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (!monitorWindow.selectedItem || !monitorWindow.selectedItem.pid) return;
-                                        const pidStr = String(monitorWindow.selectedItem.pid);
-                                        if (monitorWindow.confirmKillPid === pidStr) {
-                                            SystemMonitorService.killProcess(monitorWindow.selectedItem.pid, true);
-                                            monitorWindow.confirmKillPid = "";
-                                        } else {
-                                            monitorWindow.confirmKillPid = pidStr;
-                                        }
-                                    }
-                                }
+                                onClicked: monitorWindow.selectMetric(metricArcItem.index)
                             }
                         }
                     }
                 }
             }
 
-            // ── Footer Action Bar ────────────────────────────────────────────
-            RowLayout {
+            // BOTTOM: Individual Floating Process Cards (Non-Arc List)
+            ListView {
+                id: processList
                 Layout.fillWidth: true
-                spacing: 10
+                Layout.fillHeight: true
+                spacing: 7
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: monitorWindow.filteredItems
 
-                Rectangle {
-                    height: 30
-                    radius: 8
-                    implicitWidth: dropCacheRow.implicitWidth + 16
-                    color: cacheMouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
+                ScrollBar.vertical: ScrollBar {
+                    active: processList.moving || processList.flicking
+                    policy: ScrollBar.AsNeeded
+                }
+
+                delegate: Rectangle {
+                    id: procCard
+                    required property var modelData
+                    required property int index
+
+                    readonly property bool isSelected: monitorWindow.rightMode === "process" && index === monitorWindow.selectedProcessIndex
+
+                    width: processList.width - 8
+                    height: 54
+                    radius: 14
+                    color: isSelected
+                        ? Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.94)
+                        : (cardHover.containsMouse ? Qt.rgba(Theme.bgHover.r, Theme.bgHover.g, Theme.bgHover.b, 0.85) : Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, 0.72))
+                    border.color: isSelected ? monitorWindow.activeMetric.accent : Theme.borderDim
+                    border.width: isSelected ? 1.6 : 1
 
                     RowLayout {
-                        id: dropCacheRow
-                        anchors.centerIn: parent
-                        spacing: 6
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 10
 
-                        Icon {
-                            name: "trash-2"
-                            size: 12
-                            color: Theme.accentAmber
+                        Rectangle {
+                            width: 30
+                            height: 30
+                            radius: 8
+                            color: Theme.bgSurface
+                            border.color: Theme.borderDim
+                            border.width: 1
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: modelData.icon || "activity"
+                                size: 14
+                                color: procCard.isSelected ? monitorWindow.activeMetric.accent : Theme.textSecondary
+                            }
                         }
 
-                        Text {
-                            text: "Drop Caches"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textSecondary
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Text {
+                                    text: modelData.name || "Unknown"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    elide: Text.ElideRight
+                                    Layout.maximumWidth: 205
+                                }
+
+                                Text {
+                                    text: `${modelData.pid || ""}`
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.textMuted
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.command || modelData.category || ""
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.textMuted
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                            spacing: 1
+
+                            Text {
+                                Layout.alignment: Qt.AlignRight
+                                text: monitorWindow.activeTab === "cpu"
+                                    ? `${(modelData.cpu || 0).toFixed(1)}%`
+                                    : (monitorWindow.activeTab === "swap"
+                                        ? `${(modelData.swap_mb || 0).toFixed(0)} MB`
+                                        : `${(modelData.rss_mb || 0).toFixed(0)} MB`)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                font.bold: true
+                                color: monitorWindow.activeMetric.accent
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignRight
+                                text: monitorWindow.activeTab === "cpu"
+                                    ? `${(modelData.rss_mb || 0).toFixed(0)} MB`
+                                    : `${(modelData.cpu || 0).toFixed(1)}% CPU`
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.textMuted
+                            }
                         }
                     }
 
                     MouseArea {
-                        id: cacheMouse
+                        id: cardHover
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: SystemMonitorService.dropCaches()
+                        onClicked: monitorWindow.selectProcess(procCard.index)
+                    }
+                }
+            }
+        }
+
+        // ── RIGHT FLOATING LIQUID GLASS STAGE (Matches Omnibar's right card) ──
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 560
+            Layout.fillHeight: true
+            radius: 26
+            clip: true
+            color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
+            border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
+            border.width: ShellState.glassEnabled ? 0 : 1
+
+            LiquidGlassSurface {
+                radius: 26
+                visible: ShellState.glassEnabled
+                accentColor: monitorWindow.activeMetric.accent
+                showShadow: true
+            }
+
+            MouseArea { anchors.fill: parent }
+
+            // ── MODE 1: LIVE METRIC GRAPH (CPU / RAM / SWAP) ─────────────────
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 16
+                visible: monitorWindow.rightMode === "metric" || monitorWindow.selectedProcess === null
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+
+                        Text {
+                            text: `${monitorWindow.activeMetric.title} • Live Graph`
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 19
+                            font.bold: true
+                            color: Theme.textPrimary
+                        }
+
+                        Text {
+                            text: monitorWindow.activeTab === "cpu"
+                                ? `${SystemMonitorService.cpu.cores} cores • Load 1m: ${SystemMonitorService.cpu.load_1}, 5m: ${SystemMonitorService.cpu.load_5}, 15m: ${SystemMonitorService.cpu.load_15}`
+                                : (monitorWindow.activeTab === "swap"
+                                    ? `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(2)} GB free`
+                                    : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB cached • ${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB avail`)
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            color: Theme.textMuted
+                        }
+                    }
+
+                    Text {
+                        text: monitorWindow.activeTab === "cpu"
+                            ? `${(SystemMonitorService.cpu.percent || 0).toFixed(1)}%`
+                            : (monitorWindow.activeTab === "swap"
+                                ? `${SystemMonitorService.swap.used_percent || 0}%`
+                                : `${SystemMonitorService.ram.used_percent || 0}%`)
+                        font.family: Theme.fontMono
+                        font.pixelSize: 32
+                        font.bold: true
+                        color: monitorWindow.activeMetric.accent
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 18
+                    color: Qt.rgba(0, 0, 0, 0.28)
+                    border.color: Theme.borderDim
+                    border.width: 1
+                    clip: true
+
+                    TelemetryGraphCanvas {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        strokeColor: monitorWindow.activeMetric.accent
+                        values: monitorWindow.activeTab === "cpu"
+                            ? SystemMonitorService.cpuHistory
+                            : (monitorWindow.activeTab === "swap" ? SystemMonitorService.swapHistory : SystemMonitorService.ramHistory)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    Rectangle {
+                        Layout.fillWidth: true; height: 70; radius: 14
+                        color: Qt.rgba(1, 1, 1, 0.04); border.color: Theme.borderDim; border.width: 1
+                        ColumnLayout {
+                            anchors.centerIn: parent; spacing: 3
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: monitorWindow.activeTab === "cpu" ? "LOAD 1M" : (monitorWindow.activeTab === "swap" ? "SWAP USED" : "ACTIVE RAM")
+                                font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: monitorWindow.activeTab === "cpu"
+                                    ? `${SystemMonitorService.cpu.load_1}`
+                                    : (monitorWindow.activeTab === "swap"
+                                        ? `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(2)} GB`
+                                        : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB`)
+                                font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true; height: 70; radius: 14
+                        color: Qt.rgba(1, 1, 1, 0.04); border.color: Theme.borderDim; border.width: 1
+                        ColumnLayout {
+                            anchors.centerIn: parent; spacing: 3
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: monitorWindow.activeTab === "cpu" ? "LOAD 5M" : (monitorWindow.activeTab === "swap" ? "SWAP FREE" : "CACHED")
+                                font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: monitorWindow.activeTab === "cpu"
+                                    ? `${SystemMonitorService.cpu.load_5}`
+                                    : (monitorWindow.activeTab === "swap"
+                                        ? `${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(2)} GB`
+                                        : `${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB`)
+                                font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true; height: 70; radius: 14
+                        color: Qt.rgba(1, 1, 1, 0.04); border.color: Theme.borderDim; border.width: 1
+                        ColumnLayout {
+                            anchors.centerIn: parent; spacing: 3
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: monitorWindow.activeTab === "cpu" ? "CORES" : (monitorWindow.activeTab === "swap" ? "PRESSURE" : "AVAILABLE")
+                                font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: monitorWindow.activeTab === "cpu"
+                                    ? `${SystemMonitorService.cpu.cores}`
+                                    : (monitorWindow.activeTab === "swap"
+                                        ? ((SystemMonitorService.swap.used_percent || 0) > 60 ? "HIGH" : "NORMAL")
+                                        : `${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB`)
+                                font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true
+                                color: monitorWindow.activeTab === "swap" && (SystemMonitorService.swap.used_percent || 0) > 60 ? Theme.accentRose : Theme.accentEmerald
+                            }
+                        }
+                    }
+                }
 
                 Text {
-                    text: "Ctrl+Shift+Esc opens btop in Kitty • ↑/↓ select • Esc close"
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "↑↓ / Click Process for Full Details   •   ←→ / Wheel Switch Metric   •   Esc Close"
                     font.family: Theme.fontMono
                     font.pixelSize: 10
                     color: Theme.textMuted
+                }
+            }
+
+            // ── MODE 2: FULL PROCESS DETAILS (/proc + ps + Gauges + Actions) ─
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 14
+                visible: monitorWindow.rightMode === "process" && monitorWindow.selectedProcess !== null
+
+                // Top Row: Back to Graph + Name + User + PID
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    Rectangle {
+                        width: 44
+                        height: 44
+                        radius: 12
+                        color: Qt.rgba(monitorWindow.activeMetric.accent.r, monitorWindow.activeMetric.accent.g, monitorWindow.activeMetric.accent.b, 0.14)
+                        border.color: Qt.rgba(monitorWindow.activeMetric.accent.r, monitorWindow.activeMetric.accent.g, monitorWindow.activeMetric.accent.b, 0.35)
+                        border.width: 1
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: (monitorWindow.selectedProcess && monitorWindow.selectedProcess.icon) || "activity"
+                            size: 20
+                            color: monitorWindow.activeMetric.accent
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.name || "Unknown") : ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 18
+                            font.bold: true
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: `${(monitorWindow.selectedProcess && monitorWindow.selectedProcess.category) || "Process"} • User: ${(monitorWindow.selectedProcess && monitorWindow.selectedProcess.user) || SystemMonitorService.inspectedProcess.user || "—"}`
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            color: Theme.textMuted
+                        }
+                    }
+
+                    Rectangle {
+                        height: 28
+                        radius: 14
+                        implicitWidth: backRow.implicitWidth + 16
+                        color: backMouse.containsMouse ? Qt.rgba(monitorWindow.activeMetric.accent.r, monitorWindow.activeMetric.accent.g, monitorWindow.activeMetric.accent.b, 0.22) : Qt.rgba(1, 1, 1, 0.06)
+                        border.color: monitorWindow.activeMetric.accent
+                        border.width: 1
+
+                        RowLayout {
+                            id: backRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Icon { name: "chevron-left"; size: 12; color: monitorWindow.activeMetric.accent }
+                            Text {
+                                text: `${monitorWindow.activeMetric.label} Graph`
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: monitorWindow.activeMetric.accent
+                            }
+                        }
+
+                        MouseArea {
+                            id: backMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                monitorWindow.rightMode = "metric";
+                                monitorWindow.selectedProcessIndex = -1;
+                                monitorWindow.confirmKillPid = "";
+                            }
+                        }
+                    }
+                }
+
+                // Live Kernel Metadata Grid (PID, PPID, State, Threads, Nice, Uptime)
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 6
+                    columnSpacing: 8
+                    rowSpacing: 8
+
+                    Repeater {
+                        model: [
+                            { k: "PID",     v: monitorWindow.selectedProcess ? String(monitorWindow.selectedProcess.pid || "—") : "—" },
+                            { k: "PPID",    v: String(SystemMonitorService.inspectedProcess.ppid || "—") },
+                            { k: "STATE",   v: String(SystemMonitorService.inspectedProcess.state || "—") },
+                            { k: "THREADS", v: String(SystemMonitorService.inspectedProcess.threads || "—") },
+                            { k: "NICE",    v: String(SystemMonitorService.inspectedProcess.nice || "—") },
+                            { k: "UPTIME",  v: String(SystemMonitorService.inspectedProcess.etime || "—") }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            height: 46
+                            radius: 10
+                            color: Qt.rgba(1, 1, 1, 0.04)
+                            border.color: Theme.borderDim
+                            border.width: 1
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Text { Layout.alignment: Qt.AlignHCenter; text: modelData.k; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textMuted }
+                                Text { Layout.alignment: Qt.AlignHCenter; text: modelData.v; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.textPrimary }
+                            }
+                        }
+                    }
+                }
+
+                // Resource Gauges (CPU, RAM RSS + VSZ, Swap)
+                Rectangle {
+                    Layout.fillWidth: true
+                    radius: 14
+                    color: Qt.rgba(1, 1, 1, 0.04)
+                    border.color: Theme.borderDim
+                    border.width: 1
+                    implicitHeight: gCol.implicitHeight + 24
+
+                    ColumnLayout {
+                        id: gCol
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 9
+
+                        // CPU
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 3
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "CPU"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: `${monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.cpu || 0).toFixed(1) : "0.0"}%`
+                                    font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.accentEmerald
+                                }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true; height: 6; radius: 3; color: Theme.bgSurface
+                                Rectangle {
+                                    height: parent.height; radius: 3
+                                    width: parent.width * Math.max(0, Math.min(1, (monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.cpu || 0) : 0) / 100))
+                                    color: Theme.accentEmerald
+                                }
+                            }
+                        }
+
+                        // RAM
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 3
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "RAM (RSS / VSZ)"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: `${monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.rss_mb || 0).toFixed(1) : "0.0"} MB  (${SystemMonitorService.inspectedProcess.vsz_mb || "—"} MB virt)`
+                                    font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.accentSky
+                                }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true; height: 6; radius: 3; color: Theme.bgSurface
+                                Rectangle {
+                                    height: parent.height; radius: 3
+                                    width: parent.width * Math.max(0, Math.min(1, (monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.rss_mb || 0) : 0) / Math.max(1, SystemMonitorService.ram.total_mb || 4000)))
+                                    color: Theme.accentSky
+                                }
+                            }
+                        }
+
+                        // SWAP
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 3
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "SWAP"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: `${monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.swap_mb || 0).toFixed(1) : "0.0"} MB`
+                                    font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.accentAmber
+                                }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true; height: 6; radius: 3; color: Theme.bgSurface
+                                Rectangle {
+                                    height: parent.height; radius: 3
+                                    width: parent.width * Math.max(0, Math.min(1, (monitorWindow.selectedProcess ? (monitorWindow.selectedProcess.swap_mb || 0) : 0) / Math.max(1, SystemMonitorService.swap.used_mb || 2000)))
+                                    color: Theme.accentAmber
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Executable, Working Dir & Full Command
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 14
+                    color: Qt.rgba(1, 1, 1, 0.04)
+                    border.color: Theme.borderDim
+                    border.width: 1
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "EXECUTABLE / CWD / COMMAND"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textMuted }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: monitorWindow.copyFeedback || "Click to copy command"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: monitorWindow.copyFeedback ? Theme.accentEmerald : Theme.textMuted
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: `EXE: ${SystemMonitorService.inspectedProcess.exe || "—"}`
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: Theme.textSecondary
+                            elide: Text.ElideMiddle
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: `CWD: ${SystemMonitorService.inspectedProcess.cwd || "—"}`
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: Theme.textSecondary
+                            elide: Text.ElideMiddle
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            text: `CMD: ${(monitorWindow.selectedProcess && monitorWindow.selectedProcess.command) || "—"}`
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: Theme.textPrimary
+                            wrapMode: Text.WrapAnywhere
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (monitorWindow.selectedProcess && monitorWindow.selectedProcess.command) {
+                                Quickshell.clipboardText = monitorWindow.selectedProcess.command;
+                                monitorWindow.flashCopied("Copied!");
+                            }
+                        }
+                    }
+                }
+
+                // Process Control Actions
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 36
+                        radius: 10
+                        color: termMouse.containsMouse ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.22) : Qt.rgba(1, 1, 1, 0.04)
+                        border.color: Theme.accentAmber
+                        border.width: 1
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Terminate (SIGTERM)"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: Theme.accentAmber
+                        }
+
+                        MouseArea {
+                            id: termMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (monitorWindow.selectedProcess && monitorWindow.selectedProcess.pid) {
+                                    SystemMonitorService.killProcess(monitorWindow.selectedProcess.pid, false);
+                                    monitorWindow.confirmKillPid = "";
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 36
+                        radius: 10
+                        readonly property bool confirming: monitorWindow.selectedProcess && monitorWindow.confirmKillPid === String(monitorWindow.selectedProcess.pid)
+                        color: confirming ? Theme.accentRose : (killMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.20) : Qt.rgba(1, 1, 1, 0.04))
+                        border.color: Theme.accentRose
+                        border.width: 1
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.confirming ? "Click Again to Confirm!" : "Force Kill (SIGKILL)"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: parent.confirming ? "#FFFFFF" : Theme.accentRose
+                        }
+
+                        MouseArea {
+                            id: killMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (!monitorWindow.selectedProcess || !monitorWindow.selectedProcess.pid) return;
+                                const pidStr = String(monitorWindow.selectedProcess.pid);
+                                if (monitorWindow.confirmKillPid === pidStr) {
+                                    SystemMonitorService.killProcess(monitorWindow.selectedProcess.pid, true);
+                                    monitorWindow.confirmKillPid = "";
+                                } else {
+                                    monitorWindow.confirmKillPid = pidStr;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

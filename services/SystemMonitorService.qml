@@ -42,6 +42,8 @@ Singleton {
     property var swapHistory: []
     readonly property int maxHistory: 32
 
+    property var inspectedProcess: ({})
+
     property bool loading: false
     property string lastUpdated: "Just now"
     property string activeTab: "ram" // "ram", "cpu", "swap", "groups"
@@ -143,6 +145,58 @@ Singleton {
     function openBtop() {
         btopProc.running = false;
         btopProc.running = true;
+    }
+
+    // ── Full Process Detail Inspector (/proc + ps) ───────────────────────────
+    Process {
+        id: inspectProc
+        running: false
+        stdout: StdioCollector {
+            id: inspectCollector
+            onStreamFinished: {
+                try {
+                    const raw = inspectCollector.text.trim();
+                    if (!raw) return;
+                    const lines = raw.split("\n");
+                    const psLine = (lines[0] || "").trim().split(/\s+/);
+                    const exePath = (lines[1] || "").trim();
+                    const cwdPath = (lines[2] || "").trim();
+                    if (psLine.length >= 10) {
+                        root.inspectedProcess = {
+                            pid: psLine[0],
+                            ppid: psLine[1],
+                            user: psLine[2],
+                            state: psLine[3],
+                            threads: psLine[4],
+                            nice: psLine[5],
+                            etime: psLine[6],
+                            pmem: psLine[7],
+                            vsz_mb: (Number(psLine[8] || 0) / 1024).toFixed(1),
+                            exe: exePath || "—",
+                            cwd: cwdPath || "—"
+                        };
+                    }
+                } catch(e) {
+                    console.log("[SystemMonitorService] Inspect error:", e);
+                }
+            }
+        }
+    }
+
+    function inspectProcess(pid) {
+        if (!pid) {
+            root.inspectedProcess = ({});
+            return;
+        }
+        const p = String(pid).replace(/[^0-9]/g, "");
+        if (!p) return;
+        root.inspectedProcess = ({ pid: p, loading: true });
+        inspectProc.running = false;
+        inspectProc.command = [
+            "sh", "-c",
+            `ps -p ${p} -o pid=,ppid=,user=,stat=,nlwp=,nice=,etime=,pmem=,vsz= 2>/dev/null | head -n1; readlink -f /proc/${p}/exe 2>/dev/null || echo "-"; readlink -f /proc/${p}/cwd 2>/dev/null || echo "-"`
+        ];
+        inspectProc.running = true;
     }
 
     // ── Manual Refresh ───────────────────────────────────────────────────────
