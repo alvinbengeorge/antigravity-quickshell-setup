@@ -26,17 +26,41 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.windowSwitcherOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    property string activeWorkspaceFilter: "all"
+    // 0 = Top Floor (Live Workspace Overview) | 1 = Bottom Floor (Windows Coverflow)
+    property int activeFloor: 1
+    property int workspaceIndex: 0
     property int selectedIndex: 0
+
+    readonly property var workspaceList: {
+        const list = WindowService.windows || [];
+        const wss = ["all"];
+        const seen = {};
+        for (let i = 0; i < list.length; i++) {
+            const ws = String(list[i].workspace_id !== undefined ? list[i].workspace_id : "1");
+            if (!seen[ws] && Number(ws) > 0) {
+                seen[ws] = true;
+                wss.push(ws);
+            }
+        }
+        return wss;
+    }
+
+    readonly property string activeWorkspaceFilter: {
+        if (workspaceIndex >= 0 && workspaceIndex < workspaceList.length) {
+            return workspaceList[workspaceIndex];
+        }
+        return "all";
+    }
 
     onVisibleChanged: {
         if (visible) {
             searchInput.text = "";
-            activeWorkspaceFilter = "all";
+            activeFloor = 1;
+            workspaceIndex = 0;
             selectedIndex = 0;
             WindowService.refresh();
             Hyprland.refreshToplevels();
-            Qt.callLater(() => searchInput.forceActiveFocus());
+            Qt.callLater(() => stageRoot.forceActiveFocus());
         }
     }
 
@@ -55,18 +79,10 @@ PanelWindow {
         return null;
     }
 
-    function getWorkspaces() {
+    function windowsForWs(wsKey) {
         const list = WindowService.windows || [];
-        const wss = ["all"];
-        const seen = {};
-        for (let i = 0; i < list.length; i++) {
-            const ws = String(list[i].workspace_id !== undefined ? list[i].workspace_id : "1");
-            if (!seen[ws] && Number(ws) > 0) {
-                seen[ws] = true;
-                wss.push(ws);
-            }
-        }
-        return wss;
+        if (wsKey === "all") return list.filter(w => (w.workspace_id || 0) > 0);
+        return list.filter(w => String(w.workspace_id) === wsKey);
     }
 
     function getFilteredWindows() {
@@ -95,6 +111,18 @@ PanelWindow {
     }
 
     function jumpToSelected() {
+        if (activeFloor === 0) {
+            if (activeWorkspaceFilter !== "all") {
+                const wsNum = parseInt(activeWorkspaceFilter, 10);
+                ShellState.windowSwitcherOpen = false;
+                if (!isNaN(wsNum)) {
+                    Quickshell.execDetached(["hyprctl", "eval", `hl.dispatch(hl.dsp.focus({ workspace = ${wsNum} }))`]);
+                }
+            } else {
+                activeFloor = 1;
+            }
+            return;
+        }
         const list = switcherWindow.filteredWindows;
         if (list && list.length > 0) {
             const idx = Math.max(0, Math.min(selectedIndex, list.length - 1));
@@ -107,6 +135,7 @@ PanelWindow {
     }
 
     function closeSelected() {
+        if (activeFloor !== 1) return;
         const list = switcherWindow.filteredWindows;
         if (list && list.length > 0) {
             const idx = Math.max(0, Math.min(selectedIndex, list.length - 1));
@@ -117,10 +146,19 @@ PanelWindow {
         }
     }
 
-    function moveSelection(delta) {
-        const len = filteredWindows.length;
-        if (len <= 0) return;
-        selectedIndex = (selectedIndex + delta + len) % len;
+    function moveHorizontal(delta) {
+        if (activeFloor === 0) {
+            const len = workspaceList.length;
+            if (len > 0) {
+                workspaceIndex = (workspaceIndex + delta + len) % len;
+                selectedIndex = 0;
+            }
+        } else {
+            const len = filteredWindows.length;
+            if (len > 0) {
+                selectedIndex = (selectedIndex + delta + len) % len;
+            }
+        }
     }
 
     // ── Backdrop Dimmer ─────────────────────────────────────────────────────
@@ -131,12 +169,12 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: switcherWindow.visible ? 0.56 : 0.0
+            opacity: switcherWindow.visible ? 0.58 : 0.0
             Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 
-    // ── Floating Stage (No outer box — directly over dimmed desktop) ─────────
+    // ── Floating 2-Floor Stage ──────────────────────────────────────────────
     Item {
         id: stageRoot
         anchors.fill: parent
@@ -148,446 +186,574 @@ PanelWindow {
         }
         Keys.onReturnPressed: switcherWindow.jumpToSelected()
         Keys.onDeletePressed: switcherWindow.closeSelected()
+        Keys.onUpPressed: switcherWindow.activeFloor = 0
+        Keys.onDownPressed: switcherWindow.activeFloor = 1
         Keys.onTabPressed: event => {
             event.accepted = true;
-            switcherWindow.moveSelection(1);
+            switcherWindow.moveHorizontal(1);
         }
         Keys.onBacktabPressed: event => {
             event.accepted = true;
-            switcherWindow.moveSelection(-1);
+            switcherWindow.moveHorizontal(-1);
         }
-        Keys.onRightPressed: switcherWindow.moveSelection(1)
-        Keys.onLeftPressed: switcherWindow.moveSelection(-1)
-
-        // ── Floating Top Pill Bar (matches reference screenshot) ────────────
-        Rectangle {
-            id: topPillBar
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: carouselViewport.top
-            anchors.bottomMargin: 22
-            height: 44
-            radius: 22
-            implicitWidth: Math.min(parent.width - 64, topBarRow.implicitWidth + 24)
-            color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.65) : Theme.bgModal
-            border.color: Qt.rgba(1, 1, 1, 0.16)
-            border.width: 1
-
-            LiquidGlassSurface {
-                radius: 22
-                visible: ShellState.glassEnabled
-                accentColor: Theme.accentCyan
-                showShadow: true
-            }
-
-            RowLayout {
-                id: topBarRow
-                anchors.centerIn: parent
-                spacing: 8
-
-                // Stage icon
-                Text {
-                    text: "󱂬"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 15
-                    color: Theme.accentCyan
-                    Layout.leftMargin: 4
-                    Layout.rightMargin: 2
-                }
-
-                // Workspace Filter Pills
-                Repeater {
-                    model: switcherWindow.getWorkspaces()
-                    delegate: Rectangle {
-                        required property string modelData
-                        readonly property bool active: switcherWindow.activeWorkspaceFilter === modelData
-                        height: 28
-                        radius: 14
-                        implicitWidth: wsLabel.implicitWidth + 18
-                        color: active ? Qt.rgba(1, 1, 1, 0.16) : (wsHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
-                        border.color: active ? Qt.rgba(1, 1, 1, 0.75) : "transparent"
-                        border.width: active ? 1.5 : 0
-
-                        Text {
-                            id: wsLabel
-                            anchors.centerIn: parent
-                            text: modelData === "all" ? "All" : `WS ${modelData}`
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            font.bold: active
-                            color: active ? Theme.textPrimary : Theme.textSecondary
-                        }
-
-                        MouseArea {
-                            id: wsHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                switcherWindow.activeWorkspaceFilter = modelData;
-                                switcherWindow.selectedIndex = 0;
-                            }
-                        }
-                    }
-                }
-
-                // Divider
-                Rectangle {
-                    width: 1
-                    height: 18
-                    color: Qt.rgba(1, 1, 1, 0.16)
-                    Layout.leftMargin: 2
-                    Layout.rightMargin: 2
-                }
-
-                // Inline Search Input
-                Rectangle {
-                    width: 170
-                    height: 28
-                    radius: 14
-                    color: Qt.rgba(0, 0, 0, 0.35)
-                    border.color: searchInput.activeFocus ? Theme.accentCyan : Qt.rgba(1, 1, 1, 0.12)
-                    border.width: 1
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 6
-                        Text { text: "󰍉"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.textMuted }
-                        TextInput {
-                            id: searchInput
-                            Layout.fillWidth: true
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            clip: true
-                            onTextChanged: switcherWindow.selectedIndex = 0
-                            Keys.onEscapePressed: {
-                                if (text !== "") text = "";
-                                else ShellState.windowSwitcherOpen = false;
-                            }
-                            Keys.onReturnPressed: switcherWindow.jumpToSelected()
-                            Keys.onTabPressed: event => {
-                                event.accepted = true;
-                                switcherWindow.moveSelection(1);
-                            }
-                            Keys.onBacktabPressed: event => {
-                                event.accepted = true;
-                                switcherWindow.moveSelection(-1);
-                            }
-                            Keys.onRightPressed: event => {
-                                if (text === "") { event.accepted = true; switcherWindow.moveSelection(1); }
-                            }
-                            Keys.onLeftPressed: event => {
-                                if (text === "") { event.accepted = true; switcherWindow.moveSelection(-1); }
-                            }
-                            Text {
-                                anchors.fill: parent
-                                text: "Search..."
-                                color: Theme.textMuted
-                                font: parent.font
-                                visible: parent.text === ""
-                            }
-                        }
-                    }
-                }
-
-                // Close button
-                Rectangle {
-                    width: 26
-                    height: 26
-                    radius: 13
-                    color: closePillHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.28) : "transparent"
-                    Text {
-                        anchors.centerIn: parent
-                        text: "✕"
-                        font.pixelSize: 11
-                        color: Theme.textSecondary
-                    }
-                    MouseArea {
-                        id: closePillHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.windowSwitcherOpen = false
-                    }
-                }
+        Keys.onRightPressed: switcherWindow.moveHorizontal(1)
+        Keys.onLeftPressed: switcherWindow.moveHorizontal(-1)
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Slash) {
+                event.accepted = true;
+                searchInput.forceActiveFocus();
             }
         }
 
-        // ── Horizontal Accordion / Coverflow Strip ──────────────────────────
-        Item {
-            id: carouselViewport
+        ColumnLayout {
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: 16
-            width: parent.width - 80
-            height: 410
+            width: Math.min(parent.width - 80, 1200)
+            spacing: 16
 
-            readonly property int sliceW: 72
-            readonly property int centerW: 540
-            readonly property int gap: 10
-            readonly property int count: switcherWindow.filteredWindows.length
+            // ── Compact Top Search & Status Pill ────────────────────────────
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                height: 40
+                radius: 20
+                implicitWidth: topPillRow.implicitWidth + 24
+                color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.68) : Theme.bgModal
+                border.color: Qt.rgba(1, 1, 1, 0.16)
+                border.width: 1
 
-            // Compute X position of item `idx` so `selectedIndex` stays centered!
-            function xForIndex(idx) {
-                const centerStart = (width - centerW) / 2;
-                if (idx === switcherWindow.selectedIndex) {
-                    return centerStart;
-                } else if (idx < switcherWindow.selectedIndex) {
-                    const dist = switcherWindow.selectedIndex - idx;
-                    return centerStart - dist * (sliceW + gap);
-                } else {
-                    const dist = idx - switcherWindow.selectedIndex;
-                    return centerStart + centerW + gap + (dist - 1) * (sliceW + gap);
+                LiquidGlassSurface {
+                    radius: 20
+                    visible: ShellState.glassEnabled
+                    accentColor: Theme.accentCyan
+                    showShadow: true
                 }
-            }
 
-            // Empty state
-            Text {
-                anchors.centerIn: parent
-                visible: carouselViewport.count === 0
-                text: "No matching windows"
-                font.family: Theme.fontFamily
-                font.pixelSize: 15
-                color: Theme.textMuted
-            }
+                RowLayout {
+                    id: topPillRow
+                    anchors.centerIn: parent
+                    spacing: 10
 
-            Repeater {
-                model: switcherWindow.filteredWindows
-                delegate: Item {
-                    id: sliceContainer
-                    required property var modelData
-                    required property int index
-
-                    readonly property bool isSelected: switcherWindow.selectedIndex === index
-                    readonly property int dist: Math.abs(index - switcherWindow.selectedIndex)
-                    readonly property color winAccent: modelData.accent_color ? modelData.accent_color : Theme.accentCyan
-                    readonly property var waylandToplevel: switcherWindow.findWaylandToplevel(modelData.address)
-
-                    width: isSelected ? carouselViewport.centerW : carouselViewport.sliceW
-                    height: isSelected ? 396 : Math.max(270, 356 - dist * 16)
-                    x: carouselViewport.xForIndex(index)
-                    anchors.verticalCenter: parent.verticalCenter
-                    z: isSelected ? 20 : (15 - Math.min(14, dist))
-
-                    opacity: isSelected ? 1.0 : Math.max(0.18, 0.92 - dist * 0.14)
-                    visible: x + width > -120 && x < carouselViewport.width + 120
-
-                    Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                    Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
-
-                    // Outer Glow for Selected Center Card
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width + 14
-                        height: parent.height + 14
-                        radius: 24
-                        visible: isSelected
-                        color: winAccent
-                        opacity: 0.16
+                    Text {
+                        text: "󱂬"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                        color: Theme.accentCyan
+                    }
+                    Text {
+                        text: switcherWindow.activeWorkspaceFilter === "all"
+                            ? `All Workspaces (${switcherWindow.filteredWindows.length})`
+                            : `Workspace ${switcherWindow.activeWorkspaceFilter} (${switcherWindow.filteredWindows.length})`
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: Theme.textPrimary
                     }
 
-                    // Card / Slice Surface
+                    Rectangle { width: 1; height: 16; color: Qt.rgba(1, 1, 1, 0.16) }
+
                     Rectangle {
-                        id: sliceCard
-                        anchors.fill: parent
-                        radius: isSelected ? 18 : 14
-                        color: Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.85)
-                        border.color: isSelected
-                            ? Qt.rgba(1, 1, 1, 0.85)
-                            : (sliceHover.containsMouse ? Qt.rgba(1, 1, 1, 0.4) : Qt.rgba(1, 1, 1, 0.14))
-                        border.width: isSelected ? 2 : 1
-                        clip: true
-
-                        // Fallback gradient + glyph if ScreencopyView has no frame yet
-                        Rectangle {
+                        width: 190
+                        height: 26
+                        radius: 13
+                        color: Qt.rgba(0, 0, 0, 0.35)
+                        border.color: searchInput.activeFocus ? Theme.accentCyan : Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 1
+                        RowLayout {
                             anchors.fill: parent
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.22) }
-                                GradientStop { position: 1.0; color: Qt.rgba(0.05, 0.07, 0.11, 0.96) }
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData.glyph || "🪟"
-                                font.pixelSize: isSelected ? 54 : 26
-                                opacity: 0.55
-                            }
-                        }
-
-                        // LIVE WINDOW PREVIEW (ScreencopyView)
-                        ScreencopyView {
-                            id: livePreview
-                            anchors.centerIn: parent
-                            width: isSelected ? parent.width : Math.max(parent.width, 320)
-                            height: parent.height
-                            captureSource: sliceContainer.waylandToplevel
-                            live: switcherWindow.visible && sliceContainer.visible
-                            paintCursor: false
-                            visible: captureSource !== null
-                        }
-
-                        // Bottom gradient overlay for legibility
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            height: isSelected ? 110 : 72
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: "transparent" }
-                                GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.55) }
-                                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.90) }
-                            }
-                        }
-
-                        // Top-right Close button (only on expanded center card)
-                        Rectangle {
-                            anchors.top: parent.top
-                            anchors.right: parent.right
-                            anchors.margins: 12
-                            width: 28
-                            height: 28
-                            radius: 14
-                            visible: isSelected
-                            color: killHover.containsMouse ? Qt.rgba(1, 0.3, 0.3, 0.85) : Qt.rgba(0, 0, 0, 0.55)
-                            border.color: Qt.rgba(1, 1, 1, 0.2)
-                            border.width: 1
-                            Text {
-                                anchors.centerIn: parent
-                                text: "✕"
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+                            Text { text: "󰍉"; font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.textMuted }
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
                                 font.pixelSize: 11
-                                color: "#ffffff"
-                            }
-                            MouseArea {
-                                id: killHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: mouse => {
-                                    mouse.accepted = true;
-                                    WindowService.closeWindow(modelData.address);
+                                clip: true
+                                onTextChanged: switcherWindow.selectedIndex = 0
+                                Keys.onEscapePressed: {
+                                    if (text !== "") text = "";
+                                    else ShellState.windowSwitcherOpen = false;
+                                }
+                                Keys.onReturnPressed: switcherWindow.jumpToSelected()
+                                Keys.onUpPressed: { switcherWindow.activeFloor = 0; stageRoot.forceActiveFocus(); }
+                                Keys.onDownPressed: { switcherWindow.activeFloor = 1; stageRoot.forceActiveFocus(); }
+                                Text {
+                                    anchors.fill: parent
+                                    text: "Filter (/ to search)..."
+                                    color: Theme.textMuted
+                                    font: parent.font
+                                    visible: parent.text === ""
                                 }
                             }
                         }
+                    }
 
-                        // Expanded Center Card Info Overlay
-                        RowLayout {
-                            visible: isSelected
-                            anchors {
-                                bottom: parent.bottom
-                                left: parent.left
-                                right: parent.right
-                                margins: 16
+                    Rectangle {
+                        width: 24
+                        height: 24
+                        radius: 12
+                        color: closeHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.28) : "transparent"
+                        Text { anchors.centerIn: parent; text: "✕"; font.pixelSize: 11; color: Theme.textSecondary }
+                        MouseArea {
+                            id: closeHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.windowSwitcherOpen = false
+                        }
+                    }
+                }
+            }
+
+            // ════════════════════════════════════════════════════════════════
+            // FLOOR 0: Live Workspace Overview (Mini Exposé Cards)
+            // ════════════════════════════════════════════════════════════════
+            Item {
+                id: floor0Container
+                Layout.fillWidth: true
+                Layout.preferredHeight: switcherWindow.activeFloor === 0 ? 184 : 118
+                opacity: switcherWindow.activeFloor === 0 ? 1.0 : 0.56
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                readonly property int sliceW: 84
+                readonly property int centerW: switcherWindow.activeFloor === 0 ? 310 : 210
+                readonly property int gap: 10
+
+                function xFor(idx) {
+                    const cStart = (width - centerW) / 2;
+                    if (idx === switcherWindow.workspaceIndex) return cStart;
+                    if (idx < switcherWindow.workspaceIndex) return cStart - (switcherWindow.workspaceIndex - idx) * (sliceW + gap);
+                    return cStart + centerW + gap + (idx - switcherWindow.workspaceIndex - 1) * (sliceW + gap);
+                }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    z: 30
+                    height: 22
+                    radius: 11
+                    implicitWidth: wsFloorBadge.implicitWidth + 14
+                    color: switcherWindow.activeFloor === 0 ? Theme.accentSky : Qt.rgba(0, 0, 0, 0.55)
+                    border.color: switcherWindow.activeFloor === 0 ? Theme.accentSky : Theme.borderDim
+                    border.width: 1
+                    Text {
+                        id: wsFloorBadge
+                        anchors.centerIn: parent
+                        text: "WORKSPACES"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: switcherWindow.activeFloor === 0 ? "#071018" : Theme.textSecondary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: switcherWindow.activeFloor = 0
+                    }
+                }
+
+                Repeater {
+                    model: switcherWindow.workspaceList
+                    delegate: Item {
+                        id: wsCardWrap
+                        required property string modelData
+                        required property int index
+                        readonly property bool isSelected: switcherWindow.workspaceIndex === index
+                        readonly property int dist: Math.abs(index - switcherWindow.workspaceIndex)
+                        readonly property var wsWins: switcherWindow.windowsForWs(modelData)
+
+                        width: isSelected ? floor0Container.centerW : floor0Container.sliceW
+                        height: isSelected ? floor0Container.height : Math.max(82, floor0Container.height - 20 - dist * 6)
+                        x: floor0Container.xFor(index)
+                        anchors.verticalCenter: parent.verticalCenter
+                        z: isSelected ? 20 : (15 - Math.min(14, dist))
+                        opacity: isSelected ? 1.0 : Math.max(0.22, 0.9 - dist * 0.14)
+                        visible: x + width > -100 && x < floor0Container.width + 100
+
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: isSelected ? 16 : 12
+                            color: Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.78)
+                            border.color: isSelected
+                                ? (switcherWindow.activeFloor === 0 ? "#ffffff" : Theme.accentSky)
+                                : Qt.rgba(1, 1, 1, 0.16)
+                            border.width: isSelected ? 2 : 1
+                            clip: true
+
+                            // Mini live thumbnails inside expanded workspace card
+                            Row {
+                                visible: isSelected && wsCardWrap.wsWins.length > 0
+                                anchors {
+                                    top: parent.top
+                                    left: parent.left
+                                    right: parent.right
+                                    bottom: wsFooter.top
+                                    margins: 8
+                                }
+                                spacing: 6
+
+                                Repeater {
+                                    model: wsCardWrap.wsWins.slice(0, 3)
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property var tl: switcherWindow.findWaylandToplevel(modelData.address)
+                                        readonly property int shownCount: Math.min(3, wsCardWrap.wsWins.length)
+                                        width: Math.max(30, (parent.width - (shownCount - 1) * 6) / shownCount)
+                                        height: parent.height
+                                        radius: 8
+                                        color: Qt.rgba(1, 1, 1, 0.06)
+                                        border.color: Qt.rgba(1, 1, 1, 0.14)
+                                        border.width: 1
+                                        clip: true
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.glyph || "🪟"
+                                            font.pixelSize: 18
+                                            opacity: 0.6
+                                        }
+
+                                        ScreencopyView {
+                                            anchors.fill: parent
+                                            captureSource: parent.tl
+                                            live: switcherWindow.visible && wsCardWrap.visible
+                                            paintCursor: false
+                                            visible: captureSource !== null
+                                        }
+                                    }
+                                }
                             }
-                            spacing: 12
 
+                            // Collapsed slice indicator
+                            ColumnLayout {
+                                visible: !isSelected
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: wsCardWrap.modelData === "all" ? "ALL" : `W${wsCardWrap.modelData}`
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: `${wsCardWrap.wsWins.length}`
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.textMuted
+                                }
+                            }
+
+                            // Workspace Card Footer
+                            RowLayout {
+                                id: wsFooter
+                                visible: isSelected
+                                anchors {
+                                    bottom: parent.bottom
+                                    left: parent.left
+                                    right: parent.right
+                                    margins: 10
+                                }
+                                height: 22
+                                Text {
+                                    text: wsCardWrap.modelData === "all" ? "All Workspaces" : `Workspace ${wsCardWrap.modelData}`
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: `${wsCardWrap.wsWins.length} win${wsCardWrap.wsWins.length === 1 ? "" : "s"}`
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.accentSky
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    switcherWindow.activeFloor = 0;
+                                    if (switcherWindow.workspaceIndex === index) {
+                                        switcherWindow.jumpToSelected();
+                                    } else {
+                                        switcherWindow.workspaceIndex = index;
+                                        switcherWindow.selectedIndex = 0;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ════════════════════════════════════════════════════════════════
+            // FLOOR 1: Live Windows Coverflow (Vertical-Slice Accordion)
+            // ════════════════════════════════════════════════════════════════
+            Item {
+                id: carouselViewport
+                Layout.fillWidth: true
+                Layout.preferredHeight: switcherWindow.activeFloor === 1 ? 370 : 280
+                opacity: switcherWindow.activeFloor === 1 ? 1.0 : 0.56
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                readonly property int sliceW: 68
+                readonly property int centerW: switcherWindow.activeFloor === 1 ? 520 : 400
+                readonly property int gap: 10
+                readonly property int count: switcherWindow.filteredWindows.length
+
+                function xForIndex(idx) {
+                    const centerStart = (width - centerW) / 2;
+                    if (idx === switcherWindow.selectedIndex) return centerStart;
+                    if (idx < switcherWindow.selectedIndex) return centerStart - (switcherWindow.selectedIndex - idx) * (sliceW + gap);
+                    return centerStart + centerW + gap + (idx - switcherWindow.selectedIndex - 1) * (sliceW + gap);
+                }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    z: 30
+                    height: 22
+                    radius: 11
+                    implicitWidth: winFloorBadge.implicitWidth + 14
+                    color: switcherWindow.activeFloor === 1 ? Theme.accentCyan : Qt.rgba(0, 0, 0, 0.55)
+                    border.color: switcherWindow.activeFloor === 1 ? Theme.accentCyan : Theme.borderDim
+                    border.width: 1
+                    Text {
+                        id: winFloorBadge
+                        anchors.centerIn: parent
+                        text: `WINDOWS (${carouselViewport.count})`
+                        font.family: Theme.fontMono
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: switcherWindow.activeFloor === 1 ? "#071018" : Theme.textSecondary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: switcherWindow.activeFloor = 1
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: carouselViewport.count === 0
+                    text: "No windows in this workspace"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 14
+                    color: Theme.textMuted
+                }
+
+                Repeater {
+                    model: switcherWindow.filteredWindows
+                    delegate: Item {
+                        id: sliceContainer
+                        required property var modelData
+                        required property int index
+
+                        readonly property bool isSelected: switcherWindow.selectedIndex === index
+                        readonly property int dist: Math.abs(index - switcherWindow.selectedIndex)
+                        readonly property color winAccent: modelData.accent_color ? modelData.accent_color : Theme.accentCyan
+                        readonly property var waylandToplevel: switcherWindow.findWaylandToplevel(modelData.address)
+
+                        width: isSelected ? carouselViewport.centerW : carouselViewport.sliceW
+                        height: isSelected ? carouselViewport.height : Math.max(200, carouselViewport.height - 32 - dist * 14)
+                        x: carouselViewport.xForIndex(index)
+                        anchors.verticalCenter: parent.verticalCenter
+                        z: isSelected ? 20 : (15 - Math.min(14, dist))
+
+                        opacity: isSelected ? 1.0 : Math.max(0.18, 0.92 - dist * 0.14)
+                        visible: x + width > -110 && x < carouselViewport.width + 110
+
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: isSelected ? 18 : 14
+                            color: Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.85)
+                            border.color: isSelected && switcherWindow.activeFloor === 1
+                                ? "#ffffff"
+                                : (isSelected ? winAccent : Qt.rgba(1, 1, 1, 0.16))
+                            border.width: isSelected && switcherWindow.activeFloor === 1 ? 2 : 1
+                            clip: true
+
+                            // Fallback gradient + glyph
                             Rectangle {
-                                width: 38
-                                height: 38
-                                radius: 11
-                                color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.25)
-                                border.color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.6)
-                                border.width: 1
+                                anchors.fill: parent
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.22) }
+                                    GradientStop { position: 1.0; color: Qt.rgba(0.05, 0.07, 0.11, 0.96) }
+                                }
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData.glyph || "🪟"
-                                    font.pixelSize: 18
+                                    font.pixelSize: isSelected ? 52 : 24
+                                    opacity: 0.55
                                 }
                             }
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.title || "Untitled Window"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    color: "#ffffff"
-                                    elide: Text.ElideRight
+                            // LIVE WINDOW PREVIEW
+                            ScreencopyView {
+                                anchors.centerIn: parent
+                                width: isSelected ? parent.width : Math.max(parent.width, 300)
+                                height: parent.height
+                                captureSource: sliceContainer.waylandToplevel
+                                live: switcherWindow.visible && sliceContainer.visible
+                                paintCursor: false
+                                visible: captureSource !== null
+                            }
+
+                            // Bottom scrim
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: isSelected ? 96 : 64
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "transparent" }
+                                    GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.55) }
+                                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.90) }
                                 }
-                                RowLayout {
-                                    spacing: 8
+                            }
+
+                            // Close button
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.margins: 10
+                                width: 26
+                                height: 26
+                                radius: 13
+                                visible: isSelected
+                                color: killHover.containsMouse ? Qt.rgba(1, 0.3, 0.3, 0.85) : Qt.rgba(0, 0, 0, 0.55)
+                                border.color: Qt.rgba(1, 1, 1, 0.2)
+                                border.width: 1
+                                Text { anchors.centerIn: parent; text: "✕"; font.pixelSize: 10; color: "#ffffff" }
+                                MouseArea {
+                                    id: killHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => {
+                                        mouse.accepted = true;
+                                        WindowService.closeWindow(modelData.address);
+                                    }
+                                }
+                            }
+
+                            // Expanded info
+                            RowLayout {
+                                visible: isSelected
+                                anchors {
+                                    bottom: parent.bottom
+                                    left: parent.left
+                                    right: parent.right
+                                    margins: 14
+                                }
+                                spacing: 10
+
+                                Rectangle {
+                                    width: 34
+                                    height: 34
+                                    radius: 10
+                                    color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.25)
+                                    border.color: Qt.rgba(winAccent.r, winAccent.g, winAccent.b, 0.6)
+                                    border.width: 1
+                                    Text { anchors.centerIn: parent; text: modelData.glyph || "🪟"; font.pixelSize: 16 }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
                                     Text {
-                                        text: modelData.category_label || modelData.class || "APP"
+                                        Layout.fillWidth: true
+                                        text: modelData.title || "Untitled Window"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                        color: "#ffffff"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: `${modelData.category_label || modelData.class || "APP"} • WS ${modelData.workspace_id}`
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        color: winAccent
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 26
+                                    radius: 13
+                                    implicitWidth: focusHintTxt.implicitWidth + 16
+                                    color: Qt.rgba(1, 1, 1, 0.16)
+                                    border.color: Qt.rgba(1, 1, 1, 0.35)
+                                    border.width: 1
+                                    Text {
+                                        id: focusHintTxt
+                                        anchors.centerIn: parent
+                                        text: "↵ Focus"
                                         font.family: Theme.fontMono
                                         font.pixelSize: 10
                                         font.bold: true
-                                        color: winAccent
-                                    }
-                                    Text {
-                                        text: "•"
-                                        color: Theme.textMuted
-                                        font.pixelSize: 10
-                                    }
-                                    Text {
-                                        text: modelData.workspace_id < 0 ? "Scratchpad" : `Workspace ${modelData.workspace_id}`
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        color: Theme.textSecondary
+                                        color: "#ffffff"
                                     }
                                 }
                             }
 
-                            Rectangle {
-                                height: 28
-                                radius: 14
-                                implicitWidth: focusHintTxt.implicitWidth + 20
-                                color: Qt.rgba(1, 1, 1, 0.16)
-                                border.color: Qt.rgba(1, 1, 1, 0.35)
-                                border.width: 1
+                            // Collapsed slice badge
+                            ColumnLayout {
+                                visible: !isSelected
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottomMargin: 10
+                                spacing: 3
+                                Text { Layout.alignment: Qt.AlignHCenter; text: modelData.glyph || "🪟"; font.pixelSize: 15 }
                                 Text {
-                                    id: focusHintTxt
-                                    anchors.centerIn: parent
-                                    text: "↵ Focus"
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: modelData.workspace_id < 0 ? "SP" : `W${modelData.workspace_id}`
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: 10
                                     font.bold: true
-                                    color: "#ffffff"
+                                    color: Theme.textSecondary
                                 }
                             }
-                        }
 
-                        // Collapsed Side Slice Badge
-                        ColumnLayout {
-                            visible: !isSelected
-                            anchors.bottom: parent.bottom
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottomMargin: 12
-                            spacing: 4
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: modelData.glyph || "🪟"
-                                font.pixelSize: 16
-                            }
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: modelData.workspace_id < 0 ? "SP" : `W${modelData.workspace_id}`
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.textSecondary
-                            }
-                        }
-
-                        MouseArea {
-                            id: sliceHover
-                            anchors.fill: parent
-                            z: -1
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (isSelected) {
-                                    switcherWindow.jumpToSelected();
-                                } else {
-                                    switcherWindow.selectedIndex = index;
+                            MouseArea {
+                                anchors.fill: parent
+                                z: -1
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    switcherWindow.activeFloor = 1;
+                                    if (isSelected) switcherWindow.jumpToSelected();
+                                    else switcherWindow.selectedIndex = index;
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // ── Keyboard Hint ───────────────────────────────────────────────
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: "↑ ↓ Switch Floor (Workspaces / Windows)  •  ← → Browse  •  ↵ Jump  •  Del Close  •  Esc Close"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                color: Theme.textMuted
             }
         }
     }

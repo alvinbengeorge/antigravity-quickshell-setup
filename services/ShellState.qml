@@ -45,6 +45,10 @@ Singleton {
     property bool liteMode: false
     property bool plasticMode: true
     property var widgetPositions: ({})
+    property var recentTimeCities: []
+    property int focusTimerRemainingSec: 0
+    property bool focusTimerRunning: false
+    property string focusTimerLabel: "Focus"
     property alias glassButtons: root.plasticMode
     readonly property bool plasticEnabled: plasticMode && !liteMode
     readonly property alias glassEnabled: root.plasticEnabled
@@ -57,8 +61,10 @@ Singleton {
         if (root.liteMode) {
             Quickshell.execDetached(["systemctl", "--user", "stop", "antigravity-remote"]);
             Quickshell.execDetached(["pkill", "-f", "audio_beat_tracker"]);
+            Quickshell.execDetached(["hyprctl", "eval", "hl.config({ decoration = { inactive_opacity = 1.0, blur = { size = 5, passes = 1, xray = true }, shadow = { range = 14, render_power = 2 } } })"]);
         } else {
             Quickshell.execDetached(["systemctl", "--user", "start", "antigravity-remote"]);
+            Quickshell.execDetached(["hyprctl", "eval", "hl.config({ decoration = { inactive_opacity = 0.92, blur = { size = 6, passes = 2, xray = false }, shadow = { range = 28, render_power = 4 } } })"]);
         }
         Qt.callLater(root.saveShellSettings);
     }
@@ -79,7 +85,8 @@ Singleton {
             glassButtons: root.glassButtons,
             fontPreset: root.fontPreset,
             skyboxEnabled: root.skyboxEnabled,
-            widgetPositions: root.widgetPositions
+            widgetPositions: root.widgetPositions,
+            recentTimeCities: root.recentTimeCities
         }, null, 2);
         Quickshell.execDetached([
             "sh",
@@ -120,6 +127,52 @@ Singleton {
         Qt.callLater(root.saveShellSettings);
     }
 
+    function recordRecentTimeCity(cityKey) {
+        if (!cityKey) return;
+        const k = String(cityKey).toLowerCase();
+        const next = [k];
+        const prev = root.recentTimeCities || [];
+        for (let i = 0; i < prev.length; i++) {
+            if (prev[i] !== k) next.push(prev[i]);
+            if (next.length >= 15) break;
+        }
+        root.recentTimeCities = next;
+        Qt.callLater(root.saveShellSettings);
+    }
+
+    Timer {
+        id: focusCountdownTimer
+        interval: 1000
+        repeat: true
+        running: root.focusTimerRunning && root.focusTimerRemainingSec > 0
+        onTriggered: {
+            if (root.focusTimerRemainingSec <= 1) {
+                root.focusTimerRemainingSec = 0;
+                root.focusTimerRunning = false;
+                Quickshell.execDetached([
+                    "notify-send",
+                    "-a", "Antigravity",
+                    "Focus Timer Complete",
+                    `${root.focusTimerLabel || "Focus"} session finished!`
+                ]);
+            } else {
+                root.focusTimerRemainingSec -= 1;
+            }
+        }
+    }
+
+    function startFocusTimer(seconds, label) {
+        const secs = Math.max(1, Math.round(seconds));
+        root.focusTimerRemainingSec = secs;
+        root.focusTimerLabel = label || "Focus";
+        root.focusTimerRunning = true;
+    }
+
+    function stopFocusTimer() {
+        root.focusTimerRunning = false;
+        root.focusTimerRemainingSec = 0;
+    }
+
     // Load on startup
     Process {
         id: shellSettingsLoader
@@ -139,6 +192,9 @@ Singleton {
                         if (typeof data.skyboxEnabled === "boolean") root.skyboxEnabled = data.skyboxEnabled;
                         if (data.widgetPositions && typeof data.widgetPositions === "object") {
                             root.widgetPositions = data.widgetPositions;
+                        }
+                        if (Array.isArray(data.recentTimeCities)) {
+                            root.recentTimeCities = data.recentTimeCities;
                         }
                     }
                 } catch (e) { /* first run or corrupt – use defaults */ }
@@ -660,6 +716,12 @@ Singleton {
         function toggle(): void { root.toggleShortcuts(); }
         function show(): void { root.closeAll(); root.shortcutsOpen = true; }
         function hide(): void { root.shortcutsOpen = false; }
+    }
+
+    IpcHandler {
+        target: "timer"
+        function start(minutes: int): void { root.startFocusTimer(minutes * 60, "Focus"); }
+        function stop(): void { root.stopFocusTimer(); }
     }
 
     IpcHandler {

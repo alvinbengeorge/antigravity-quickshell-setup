@@ -25,41 +25,16 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.runnerOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    property bool showCreateModal: false
     property string activeCategory: "all"
-    property string confirmDeleteId: ""
-    property string copiedNotificationText: ""
-
-    // Create modal state
+    property int selectedIndex: 0
+    property bool showCreateModal: false
     property string newName: ""
     property string newCommand: ""
+    property string newCategory: "System"
     property bool newInteractive: false
-    property string newCategory: "Custom"
+    property string toastText: ""
 
-    onVisibleChanged: {
-        if (visible) {
-            searchInput.text = "";
-            activeCategory = "all";
-            showCreateModal = false;
-            confirmDeleteId = "";
-            TaskRunnerService.refresh();
-            Qt.callLater(() => searchInput.forceActiveFocus());
-        }
-    }
-
-    function showToast(msg) {
-        copiedNotificationText = msg;
-        toastTimer.restart();
-    }
-
-    Timer {
-        id: toastTimer
-        interval: 2500
-        repeat: false
-        onTriggered: copiedNotificationText = ""
-    }
-
-    function getCategories() {
+    readonly property var categories: {
         const list = TaskRunnerService.tasks || [];
         const cats = ["all"];
         for (let i = 0; i < list.length; i++) {
@@ -69,13 +44,12 @@ PanelWindow {
         return cats;
     }
 
-    function getFilteredTasks() {
-        const list = TaskRunnerService.tasks || [];
+    readonly property var filteredTasks: {
+        const _dummy = TaskRunnerService.tasks;
         const q = searchInput.text.toLowerCase().trim();
+        const list = TaskRunnerService.tasks || [];
         return list.filter(t => {
-            if (activeCategory !== "all" && (t.category || "General") !== activeCategory) {
-                return false;
-            }
+            if (activeCategory !== "all" && (t.category || "General") !== activeCategory) return false;
             if (q.length > 0) {
                 const name = (t.name || "").toLowerCase();
                 const cmd = (t.command || "").toLowerCase();
@@ -86,1323 +60,691 @@ PanelWindow {
         });
     }
 
-    readonly property var filteredTasks: {
-        const _dummy = TaskRunnerService.tasks;
-        const _q = searchInput.text;
-        const _cat = activeCategory;
-        return runnerWindow.getFilteredTasks();
+    readonly property var selectedTask: {
+        if (filteredTasks.length > 0 && selectedIndex >= 0 && selectedIndex < filteredTasks.length) {
+            return filteredTasks[selectedIndex];
+        }
+        return null;
     }
 
-    // ── Backdrop Dimmer ─────────────────────────────────────────────────────
+    onVisibleChanged: {
+        if (visible) {
+            searchInput.text = "";
+            activeCategory = "all";
+            selectedIndex = 0;
+            showCreateModal = false;
+            TaskRunnerService.refresh();
+            Qt.callLater(() => searchInput.forceActiveFocus());
+        }
+    }
+
+    function showToast(msg) {
+        toastText = msg;
+        toastTimer.restart();
+    }
+
+    Timer {
+        id: toastTimer
+        interval: 2600
+        repeat: false
+        onTriggered: runnerWindow.toastText = ""
+    }
+
+    function moveSelection(delta) {
+        const len = filteredTasks.length;
+        if (len <= 0) return;
+        selectedIndex = Math.max(0, Math.min(len - 1, selectedIndex + delta));
+    }
+
+    function runSelected() {
+        if (selectedTask && selectedTask.id) {
+            TaskRunnerService.runTask(selectedTask.id);
+            showToast(`Running '${selectedTask.name}'...`);
+        }
+    }
+
+    // Backdrop dimmer
     MouseArea {
         anchors.fill: parent
-        onClicked: {
-            if (showCreateModal) {
-                showCreateModal = false;
-            } else if (confirmDeleteId !== "") {
-                confirmDeleteId = "";
-            } else {
-                ShellState.runnerOpen = false;
-            }
-        }
-
+        onClicked: ShellState.runnerOpen = false
         Rectangle {
             anchors.fill: parent
-            color: "#05080E"
-            opacity: 0.85
+            color: "#000000"
+            opacity: runnerWindow.visible ? 0.62 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 
-    // ── Main Glassmorphic Modal Card ────────────────────────────────────────
-    Rectangle {
-        id: card
-        width: 860
-        height: 600
-        anchors.centerIn: parent
-        radius: 18
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 18
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentEmerald
-            showShadow: true
-        }
-        clip: true
-
-        Keys.onEscapePressed: {
-            if (showCreateModal) {
-                showCreateModal = false;
-            } else if (confirmDeleteId !== "") {
-                confirmDeleteId = "";
-            } else {
-                ShellState.runnerOpen = false;
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {}
-        }
+    Item {
+        id: stageRoot
+        anchors.fill: parent
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 20
-            spacing: 14
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 1060)
+            spacing: 18
 
-            // ── Header Bar ──────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
+            // ── Top Floating Pill Bar ───────────────────────────────────────
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                height: 44
+                radius: 22
+                implicitWidth: Math.min(parent.width, topBarRow.implicitWidth + 24)
+                color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.68) : Theme.bgModal
+                border.color: Qt.rgba(1, 1, 1, 0.16)
+                border.width: 1
 
-                // Icon Box (Plastic Gem)
-                Rectangle {
-                    width: 42
-                    height: 42
-                    radius: 12
-                    color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.15)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentEmerald
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 12
-                        visible: ShellState.plasticEnabled
-                        accentColor: Theme.accentEmerald
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "zap"
-                        size: 20
-                        color: Theme.accentEmerald
-                    }
+                LiquidGlassSurface {
+                    radius: 22
+                    visible: ShellState.glassEnabled
+                    accentColor: Theme.accentEmerald
+                    showShadow: true
                 }
 
-                // Title & Subtitle
-                ColumnLayout {
-                    spacing: 2
-                    Layout.fillWidth: true
+                RowLayout {
+                    id: topBarRow
+                    anchors.centerIn: parent
+                    spacing: 8
 
-                    RowLayout {
-                        spacing: 8
+                    Text {
+                        text: "⚡"
+                        font.pixelSize: 14
+                        Layout.leftMargin: 4
+                    }
 
-                        Text {
-                            text: "DEVELOPER TASK RUNNER"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 14
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        // Super + R Plastic Badge
-                        Rectangle {
-                            height: 18
-                            implicitWidth: badgeText.implicitWidth + 10
-                            radius: 9
-                            color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.15)
-                            border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentSky
-                            border.width: ShellState.plasticEnabled ? 0 : 1
-
-                            LiquidGlassSurface {
-                                radius: 9
-                                visible: ShellState.plasticEnabled
-                                accentColor: Theme.accentSky
-                                showShadow: false
-                            }
+                    // Category Pills
+                    Repeater {
+                        model: runnerWindow.categories
+                        delegate: Rectangle {
+                            required property string modelData
+                            readonly property bool active: runnerWindow.activeCategory === modelData
+                            height: 28
+                            radius: 14
+                            implicitWidth: catLbl.implicitWidth + 16
+                            color: active ? Qt.rgba(1, 1, 1, 0.16) : (catHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                            border.color: active ? Qt.rgba(1, 1, 1, 0.75) : "transparent"
+                            border.width: active ? 1.5 : 0
 
                             Text {
-                                id: badgeText
+                                id: catLbl
                                 anchors.centerIn: parent
-                                text: "SUPER + R"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.accentSky
+                                text: modelData === "all" ? "All" : modelData
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: active
+                                color: active ? Theme.textPrimary : Theme.textSecondary
                             }
+                            MouseArea {
+                                id: catHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    runnerWindow.activeCategory = modelData;
+                                    runnerWindow.selectedIndex = 0;
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { width: 1; height: 18; color: Qt.rgba(1, 1, 1, 0.16) }
+
+                    // Search
+                    Rectangle {
+                        width: 200
+                        height: 28
+                        radius: 14
+                        color: Qt.rgba(0, 0, 0, 0.35)
+                        border.color: searchInput.activeFocus ? Theme.accentEmerald : Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 1
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+                            Text { text: "󰍉"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.textMuted }
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                clip: true
+                                onTextChanged: runnerWindow.selectedIndex = 0
+                                Keys.onDownPressed: runnerWindow.moveSelection(1)
+                                Keys.onUpPressed: runnerWindow.moveSelection(-1)
+                                Keys.onReturnPressed: runnerWindow.runSelected()
+                                Keys.onEscapePressed: {
+                                    if (runnerWindow.showCreateModal) runnerWindow.showCreateModal = false;
+                                    else if (text !== "") text = "";
+                                    else ShellState.runnerOpen = false;
+                                }
+                                Text {
+                                    anchors.fill: parent
+                                    text: "Search tasks..."
+                                    color: Theme.textMuted
+                                    font: parent.font
+                                    visible: parent.text === ""
+                                }
+                            }
+                        }
+                    }
+
+                    // + New Task Toggle
+                    Rectangle {
+                        height: 28
+                        radius: 14
+                        implicitWidth: newTxt.implicitWidth + 16
+                        color: runnerWindow.showCreateModal ? Theme.accentEmerald : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.18)
+                        border.color: Theme.accentEmerald
+                        border.width: 1
+                        Text {
+                            id: newTxt
+                            anchors.centerIn: parent
+                            text: runnerWindow.showCreateModal ? "Back" : "+ New"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: runnerWindow.showCreateModal ? "#071018" : Theme.accentEmerald
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: runnerWindow.showCreateModal = !runnerWindow.showCreateModal
+                        }
+                    }
+
+                    // Close X
+                    Rectangle {
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: closeHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.28) : "transparent"
+                        Text { anchors.centerIn: parent; text: "✕"; font.pixelSize: 11; color: Theme.textSecondary }
+                        MouseArea {
+                            id: closeHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.runnerOpen = false
+                        }
+                    }
+                }
+            }
+
+            // ── Main Split: Left Vertical Curved-Arc + Right Task & Output ──
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 540
+                spacing: 24
+
+                // ── LEFT: Vertical Curved-Arc Carousel ──────────────────────
+                Item {
+                    id: arcViewport
+                    Layout.preferredWidth: 420
+                    Layout.fillHeight: true
+                    clip: true
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.NoButton
+                        onWheel: wheel => {
+                            if (wheel.angleDelta.y < 0) runnerWindow.moveSelection(1);
+                            else if (wheel.angleDelta.y > 0) runnerWindow.moveSelection(-1);
                         }
                     }
 
                     Text {
-                        text: {
-                            const count = TaskRunnerService.tasks ? TaskRunnerService.tasks.length : 0;
-                            if (count === 0) {
-                                return "No custom tasks configured  •  Click + Create Task to add one";
-                            }
-                            return count + (count === 1 ? " automation script ready" : " automation scripts & shortcuts ready");
-                        }
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        anchors.centerIn: parent
+                        visible: runnerWindow.filteredTasks.length === 0
+                        text: TaskRunnerService.loading ? "Loading tasks..." : "No tasks found"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 14
                         color: Theme.textMuted
                     }
-                }
-
-                // + Create Button (Modal Trigger - Plastic Button)
-                Rectangle {
-                    height: 32
-                    implicitWidth: createBtnLayout.implicitWidth + 24
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (createBtnMouse.containsMouse ? Theme.accentEmerald : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2))
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentEmerald
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled
-                        accentColor: Theme.accentEmerald
-                        hovered: createBtnMouse.containsMouse
-                        pressed: createBtnMouse.pressed
-                        showShadow: false
-                    }
-
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    RowLayout {
-                        id: createBtnLayout
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Icon {
-                            name: "plus"
-                            size: 13
-                            color: createBtnMouse.containsMouse ? Theme.accentEmerald : Theme.textPrimary
-                        }
-
-                        Text {
-                            text: "Create Task"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: createBtnMouse.containsMouse ? Theme.accentEmerald : Theme.textPrimary
-                        }
-                    }
-
-                    MouseArea {
-                        id: createBtnMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            runnerWindow.newName = "";
-                            runnerWindow.newCommand = "";
-                            runnerWindow.newInteractive = false;
-                            runnerWindow.newCategory = "Custom";
-                            runnerWindow.showCreateModal = true;
-                        }
-                    }
-                }
-
-                // Refresh Button (Plastic Gem)
-                Rectangle {
-                    width: 30
-                    height: 30
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (refreshMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled && refreshMouse.containsMouse
-                        accentColor: Theme.accentSky
-                        hovered: refreshMouse.containsMouse
-                        pressed: refreshMouse.pressed
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "refresh-cw"
-                        size: 13
-                        color: refreshMouse.containsMouse ? Theme.accentSky : Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: refreshMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: TaskRunnerService.refresh()
-                    }
-                }
-
-                // Close Button (Plastic Gem)
-                Rectangle {
-                    width: 30
-                    height: 30
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (closeMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : (closeMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled && closeMouse.containsMouse
-                        accentColor: Theme.accentRose
-                        hovered: closeMouse.containsMouse
-                        pressed: closeMouse.pressed
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "x"
-                        size: 13
-                        color: closeMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.runnerOpen = false
-                    }
-                }
-            }
-
-            // Divider
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: Theme.borderDim
-            }
-
-            // ── Categories & Search Row ─────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                // Category chips
-                RowLayout {
-                    spacing: 6
-                    visible: runnerWindow.getCategories().length > 1
 
                     Repeater {
-                        model: runnerWindow.getCategories()
+                        model: runnerWindow.filteredTasks
+                        delegate: Item {
+                            id: arcItem
+                            required property var modelData
+                            required property int index
 
-                        delegate: Rectangle {
-                            required property string modelData
-                            height: 28
-                            implicitWidth: catChipText.implicitWidth + 16
-                            radius: 14
-                            color: ShellState.plasticEnabled ? "transparent" : (activeCategory === modelData ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.25) : Theme.bgPill)
-                            border.color: ShellState.plasticEnabled ? "transparent" : (activeCategory === modelData ? Theme.accentEmerald : Theme.borderDim)
-                            border.width: ShellState.plasticEnabled ? 0 : 1
+                            readonly property int diff: index - runnerWindow.selectedIndex
+                            readonly property int absDiff: Math.abs(diff)
+                            readonly property bool isSelected: diff === 0
+                            readonly property bool isRunning: TaskRunnerService.runningTaskId === modelData.id
 
-                            LiquidGlassSurface {
-                                radius: 14
-                                visible: ShellState.plasticEnabled && (activeCategory === modelData || catChipMouse.containsMouse)
-                                accentColor: Theme.accentEmerald
-                                hovered: catChipMouse.containsMouse
-                                pressed: catChipMouse.pressed
-                                showShadow: false
-                            }
+                            readonly property real angleRad: Math.max(-1.25, Math.min(1.25, diff * 0.28))
+                            readonly property real arcRadius: 210
+                            readonly property real cardW: isSelected ? 336 : 302
+                            readonly property real cardH: isSelected ? 76 : 62
+                            readonly property real centerY: (arcViewport.height - cardH) / 2
+
+                            visible: absDiff <= 4
+
+                            width: cardW
+                            height: cardH
+                            x: 10 + (Math.cos(angleRad) * arcRadius - (arcRadius - 54))
+                            y: centerY + (diff * 73 - (diff === 0 ? 0 : (diff > 0 ? 1 : -1) * (absDiff * (absDiff - 1) * 3.5)))
+                            z: 30 - absDiff
+
+                            scale: isSelected ? 1.0 : Math.max(0.76, 1.0 - absDiff * 0.065)
+                            opacity: isSelected ? 1.0 : Math.max(0.14, 0.92 - absDiff * 0.19)
+
+                            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
 
                             Rectangle {
-                                anchors.fill: parent
-                                radius: 14
-                                visible: ShellState.plasticEnabled && activeCategory !== modelData && !catChipMouse.containsMouse
-                                color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                                border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                                border.width: 1
-                            }
-
-                            Text {
-                                id: catChipText
                                 anchors.centerIn: parent
-                                text: modelData === "all" ? "All Tasks" : modelData
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.bold: activeCategory === modelData
-                                color: activeCategory === modelData ? Theme.accentEmerald : Theme.textMuted
+                                width: parent.width + 10
+                                height: parent.height + 10
+                                radius: 22
+                                visible: isSelected
+                                color: Theme.accentEmerald
+                                opacity: 0.16
                             }
-
-                            MouseArea {
-                                id: catChipMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: activeCategory = modelData
-                            }
-                        }
-                    }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                    visible: runnerWindow.getCategories().length <= 1
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // Search field (Plastic Channel)
-                Rectangle {
-                    height: 34
-                    implicitWidth: 260
-                    radius: 10
-                    color: ShellState.plasticEnabled ? "transparent" : Theme.bgPill
-                    border.color: ShellState.plasticEnabled ? "transparent" : (searchInput.activeFocus ? Theme.accentSky : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 10
-                        visible: ShellState.plasticEnabled
-                        accentColor: searchInput.activeFocus ? Theme.accentSky : Theme.borderDim
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 8
-
-                        Icon {
-                            name: "search"
-                            size: 13
-                            color: Theme.textMuted
-                        }
-
-                        TextInput {
-                            id: searchInput
-                            Layout.fillWidth: true
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textPrimary
-                            selectByMouse: true
-                            clip: true
-
-                            Text {
-                                anchors.fill: parent
-                                text: "Search tasks or commands..."
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.textMuted
-                                opacity: 0.6
-                                visible: !searchInput.text && !searchInput.activeFocus
-                            }
-                        }
-
-                        Icon {
-                            name: "x"
-                            size: 12
-                            color: Theme.textMuted
-                            visible: searchInput.text.length > 0
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: searchInput.text = ""
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Task Cards List ─────────────────────────────────────────────
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-
-                ListView {
-                    id: tasksList
-                    anchors.fill: parent
-                    spacing: 10
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    model: runnerWindow.filteredTasks
-
-                    ScrollBar.vertical: ScrollBar {
-                        policy: tasksList.contentHeight > tasksList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-                    }
-
-                    // Empty placeholder
-                    Item {
-                        anchors.fill: parent
-                        visible: tasksList.count === 0 && !TaskRunnerService.loading
-
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 12
 
                             Rectangle {
-                                Layout.alignment: Qt.AlignHCenter
-                                width: 64
-                                height: 64
-                                radius: 32
-                                color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.12)
-                                border.color: Theme.accentEmerald
-                                border.width: 1
-
-                                Icon {
-                                    anchors.centerIn: parent
-                                    name: "zap"
-                                    size: 28
-                                    color: Theme.accentEmerald
-                                }
-                            }
-
-                            Text {
-                                text: searchInput.text ? "No tasks matching '" + searchInput.text + "'" : "No Automation Tasks Configured"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 16
-                                font.bold: true
-                                color: Theme.textPrimary
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-
-                            Text {
-                                text: searchInput.text
-                                      ? "Try searching for a different keyword or clear the search filter."
-                                      : "Create quick shortcuts, terminal scripts, or background automations to streamline your workflow."
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.textMuted
-                                Layout.alignment: Qt.AlignHCenter
-                                horizontalAlignment: Text.AlignHCenter
-                                Layout.maximumWidth: 440
-                                wrapMode: Text.WordWrap
-                            }
-
-                            Item { height: 6 }
-
-                            // Action button to create task when empty
-                            Rectangle {
-                                Layout.alignment: Qt.AlignHCenter
-                                height: 36
-                                implicitWidth: emptyCreateRow.implicitWidth + 28
-                                radius: 8
-                                color: emptyCreateMouse.containsMouse ? Qt.lighter(Theme.accentEmerald, 1.1) : Theme.accentEmerald
-                                visible: !searchInput.text
+                                anchors.fill: parent
+                                radius: isSelected ? 18 : 14
+                                color: isSelected
+                                    ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.84)
+                                    : Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.62)
+                                border.color: isSelected
+                                    ? "#ffffff"
+                                    : (itemHover.containsMouse ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(1, 1, 1, 0.14))
+                                border.width: isSelected ? 1.8 : 1
+                                clip: true
 
                                 RowLayout {
-                                    id: emptyCreateRow
-                                    anchors.centerIn: parent
-                                    spacing: 8
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 10
 
-                                    Icon {
-                                        name: "plus"
-                                        size: 14
-                                        color: "#000000"
+                                    Rectangle {
+                                        width: isSelected ? 40 : 34
+                                        height: isSelected ? 40 : 34
+                                        radius: 10
+                                        color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.18)
+                                        border.color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.45)
+                                        border.width: 1
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: arcItem.isRunning ? "refresh-cw" : "play"
+                                            size: 15
+                                            color: Theme.accentEmerald
+                                        }
                                     }
 
-                                    Text {
-                                        text: "Create Your First Task"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: "#000000"
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.name || "Task"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: isSelected ? 13 : 12
+                                            font.bold: isSelected
+                                            color: isSelected ? "#ffffff" : Theme.textPrimary
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: `${modelData.category || "General"} • ${modelData.command || ""}`
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            color: isSelected ? Theme.accentEmerald : Theme.textMuted
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: isSelected
+                                        height: 24
+                                        radius: 12
+                                        implicitWidth: runPillTxt.implicitWidth + 14
+                                        color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.24)
+                                        border.color: Theme.accentEmerald
+                                        border.width: 1
+                                        Text {
+                                            id: runPillTxt
+                                            anchors.centerIn: parent
+                                            text: arcItem.isRunning ? "..." : "↵ Run"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: "#ffffff"
+                                        }
                                     }
                                 }
 
                                 MouseArea {
-                                    id: emptyCreateMouse
+                                    id: itemHover
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        runnerWindow.newName = "";
-                                        runnerWindow.newCommand = "";
-                                        runnerWindow.newInteractive = false;
-                                        runnerWindow.newCategory = "Custom";
-                                        runnerWindow.showCreateModal = true;
+                                        runnerWindow.showCreateModal = false;
+                                        if (isSelected) runnerWindow.runSelected();
+                                        else runnerWindow.selectedIndex = index;
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    delegate: Rectangle {
-                        id: tCard
-                        required property var modelData
-                        required property int index
-
-                        width: tasksList.width - (tasksList.contentHeight > tasksList.height ? 10 : 0)
-                        implicitHeight: 88
-                        radius: 12
-                        color: ShellState.plasticEnabled ? "transparent" : (tCardMouse.containsMouse ? Theme.bgHover : Theme.bgCard)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (tCardMouse.containsMouse ? Theme.borderActive : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 12
-                            visible: ShellState.plasticEnabled
-                            accentColor: tCard.modelData.interactive ? (tCardMouse.containsMouse ? Theme.accentViolet : Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.6)) : (tCardMouse.containsMouse ? Theme.accentEmerald : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.6))
-                            hovered: tCardMouse.containsMouse
-                            showShadow: false
-                        }
-
-                        // Left vertical accent strip
-                        Rectangle {
-                            width: 5
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            anchors.left: parent.left
-                            anchors.topMargin: 8
-                            anchors.bottomMargin: 8
-                            radius: 3
-                            color: tCard.modelData.interactive ? Theme.accentViolet : Theme.accentEmerald
-                        }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 18
-                            anchors.rightMargin: 14
-                            anchors.topMargin: 10
-                            anchors.bottomMargin: 10
-                            spacing: 14
-
-                            // Info Column
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-
-                                // Row 1: Name, Mode Badge, Category Pill
-                                RowLayout {
-                                    spacing: 8
-
-                                    Text {
-                                        text: tCard.modelData.name ?? "Untitled Task"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 13
-                                        font.bold: true
-                                        color: Theme.textPrimary
-                                    }
-
-                                    // Mode Badge: TERMINAL vs BACKGROUND (Plastic Badge)
-                                    Rectangle {
-                                        height: 20
-                                        implicitWidth: modeBadgeRow.implicitWidth + 12
-                                        radius: 6
-                                        color: ShellState.plasticEnabled ? "transparent" : (tCard.modelData.interactive
-                                               ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.15)
-                                               : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.15))
-                                        border.color: ShellState.plasticEnabled ? "transparent" : (tCard.modelData.interactive ? Theme.accentViolet : Theme.accentEmerald)
-                                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                        LiquidGlassSurface {
-                                            radius: 6
-                                            visible: ShellState.plasticEnabled
-                                            accentColor: tCard.modelData.interactive ? Theme.accentViolet : Theme.accentEmerald
-                                            showShadow: false
-                                        }
-
-                                        RowLayout {
-                                            id: modeBadgeRow
-                                            anchors.centerIn: parent
-                                            spacing: 5
-
-                                            Icon {
-                                                name: tCard.modelData.interactive ? "terminal" : "zap"
-                                                size: 10
-                                                color: tCard.modelData.interactive ? Theme.accentViolet : Theme.accentEmerald
-                                            }
-
-                                            Text {
-                                                text: tCard.modelData.interactive ? "TERMINAL" : "BACKGROUND"
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 9
-                                                font.bold: true
-                                                color: tCard.modelData.interactive ? Theme.accentViolet : Theme.accentEmerald
-                                            }
-                                        }
-                                    }
-
-                                    // Category Pill
-                                    Rectangle {
-                                        height: 20
-                                        implicitWidth: tcatText.implicitWidth + 10
-                                        radius: 6
-                                        color: ShellState.plasticEnabled ? "transparent" : Theme.bgPill
-                                        border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                        LiquidGlassSurface {
-                                            radius: 6
-                                            visible: ShellState.plasticEnabled
-                                            accentColor: Theme.borderDim
-                                            showShadow: false
-                                        }
-
-                                        Text {
-                                            id: tcatText
-                                            anchors.centerIn: parent
-                                            text: tCard.modelData.category || "General"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 9
-                                            color: Theme.textMuted
-                                        }
-                                    }
-                                }
-
-                                // Row 2: Monospace Code Pill with copy action
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 28
-                                    radius: 6
-                                    color: Qt.rgba(0, 0, 0, 0.35)
-                                    border.color: Theme.borderDim
-                                    border.width: 1
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 6
-                                        spacing: 6
-
-                                        Text {
-                                            text: ">_"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            color: tCard.modelData.interactive ? Theme.accentViolet : Theme.accentEmerald
-                                            opacity: 0.85
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: tCard.modelData.command ?? ""
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 10
-                                            color: Theme.textSecondary
-                                            elide: Text.ElideRight
-                                        }
-
-                                        // Copy command button
-                                        Rectangle {
-                                            width: 22
-                                            height: 22
-                                            radius: 4
-                                            color: copyBtnMouse.containsMouse ? Theme.bgHover : "transparent"
-
-                                            Icon {
-                                                anchors.centerIn: parent
-                                                name: "copy"
-                                                size: 11
-                                                color: copyBtnMouse.containsMouse ? Theme.accentEmerald : Theme.textMuted
-                                            }
-
-                                            MouseArea {
-                                                id: copyBtnMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    Quickshell.execDetached(["wl-copy", tCard.modelData.command]);
-                                                    runnerWindow.showToast("Copied command to clipboard!");
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // ── Actions (Apple Plastic) ──────────────────────
-                            RowLayout {
-                                spacing: 8
-
-                                // RUN BUTTON (Plastic Button)
-                                Rectangle {
-                                    height: 32
-                                    implicitWidth: runBtnRow.implicitWidth + 22
-                                    radius: 8
-                                    color: ShellState.plasticEnabled ? "transparent" : (runBtnMouse.containsMouse
-                                           ? Theme.accentEmerald
-                                           : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.18))
-                                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentEmerald
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 8
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: Theme.accentEmerald
-                                        hovered: runBtnMouse.containsMouse
-                                        pressed: runBtnMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    RowLayout {
-                                        id: runBtnRow
-                                        anchors.centerIn: parent
-                                        spacing: 6
-
-                                        Icon {
-                                            name: TaskRunnerService.runningTaskId === tCard.modelData.id ? "refresh-cw" : "play"
-                                            size: 11
-                                            color: runBtnMouse.containsMouse ? Theme.accentEmerald : Theme.textPrimary
-
-                                            RotationAnimation on rotation {
-                                                running: TaskRunnerService.runningTaskId === tCard.modelData.id
-                                                loops: Animation.Infinite
-                                                from: 0; to: 360
-                                                duration: 1000
-                                            }
-                                        }
-
-                                        Text {
-                                            id: runBtnText
-                                            text: TaskRunnerService.runningTaskId === tCard.modelData.id ? "Running..." : "Run"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: runBtnMouse.containsMouse ? Theme.accentEmerald : Theme.textPrimary
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: runBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            TaskRunnerService.runTask(tCard.modelData.id);
-                                            runnerWindow.showToast("Executing: " + tCard.modelData.name);
-                                        }
-                                    }
-                                }
-
-                                // DELETE BUTTON (Plastic Gem)
-                                Rectangle {
-                                    width: 32
-                                    height: 32
-                                    radius: 8
-                                    color: ShellState.plasticEnabled ? "transparent" : (tdelMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                                    border.color: ShellState.plasticEnabled ? "transparent" : (tdelMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 8
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: tdelMouse.containsMouse ? Theme.accentRose : Theme.borderDim
-                                        hovered: tdelMouse.containsMouse
-                                        pressed: tdelMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        name: "trash-2"
-                                        size: 13
-                                        color: tdelMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                                    }
-
-                                    MouseArea {
-                                        id: tdelMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: confirmDeleteId = tCard.modelData.id
-                                    }
-                                }
-                            }
-                        }
-
-                        // Inline Delete Confirmation
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 12
-                            visible: confirmDeleteId === tCard.modelData.id
-                            color: Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.96)
-                            border.color: Theme.accentRose
-                            border.width: 1.5
-
-                            RowLayout {
-                                anchors.centerIn: parent
-                                spacing: 14
-
-                                Text {
-                                    text: "Delete task '" + tCard.modelData.name + "'?"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                Rectangle {
-                                    height: 28
-                                    implicitWidth: yesTaskDelText.implicitWidth + 16
-                                    radius: 6
-                                    color: Theme.accentRose
-
-                                    Text {
-                                        id: yesTaskDelText
-                                        anchors.centerIn: parent
-                                        text: "Delete"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: "#FFFFFF"
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            confirmDeleteId = "";
-                                            TaskRunnerService.deleteTask(tCard.modelData.id);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 28
-                                    implicitWidth: cancelTaskDelText.implicitWidth + 16
-                                    radius: 6
-                                    color: Theme.bgPill
-                                    border.color: Theme.borderDim
-                                    border.width: 1
-
-                                    Text {
-                                        id: cancelTaskDelText
-                                        anchors.centerIn: parent
-                                        text: "Cancel"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        color: Theme.textSecondary
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: confirmDeleteId = ""
-                                    }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: tCardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.NoButton
                         }
                     }
                 }
 
-                // ── CREATE TASK SUB-MODAL OVERLAY ───────────────────────────
+                // ── RIGHT: Liquid Glass Task Inspector & Output / Create ────
                 Rectangle {
-                    anchors.fill: parent
-                    radius: 14
-                    visible: showCreateModal
-                    color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.98)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentEmerald
-                    border.width: ShellState.plasticEnabled ? 0 : 1.5
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 22
+                    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.62) : Theme.bgModal
+                    border.color: Qt.rgba(1, 1, 1, 0.16)
+                    border.width: 1
+                    clip: true
 
                     LiquidGlassSurface {
-                        radius: 14
-                        visible: ShellState.plasticEnabled
+                        radius: 22
+                        visible: ShellState.glassEnabled
                         accentColor: Theme.accentEmerald
                         showShadow: true
                     }
 
+                    // Mode A: Create New Task Form
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 22
-                        spacing: 12
+                        spacing: 14
+                        visible: runnerWindow.showCreateModal
 
-                        // Modal Header
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Icon {
-                                name: "zap"
-                                size: 15
-                                color: Theme.accentEmerald
-                            }
-
-                            Text {
-                                text: "CREATE NEW AUTOMATION TASK"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: Theme.accentEmerald
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            Rectangle {
-                                width: 26
-                                height: 26
-                                radius: 6
-                                color: Theme.bgPill
-                                border.color: Theme.borderDim
-                                border.width: 1
-
-                                Icon {
-                                    anchors.centerIn: parent
-                                    name: "x"
-                                    size: 12
-                                    color: Theme.textMuted
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: showCreateModal = false
-                                }
-                            }
+                        Text {
+                            text: "CREATE NEW TASK"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: Theme.accentEmerald
                         }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            height: 1
-                            color: Theme.borderDim
-                        }
-
-                        // Field 1: Task Name
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-
-                            Text {
-                                text: "TASK NAME"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.textMuted
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 36
-                                radius: 8
-                                color: Theme.bgCard
-                                border.color: nameInput.activeFocus ? Theme.accentEmerald : Theme.borderDim
-                                border.width: 1
-
-                                TextInput {
-                                    id: nameInput
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    text: runnerWindow.newName
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    color: Theme.textPrimary
-                                    onTextChanged: runnerWindow.newName = text
-
-                                    Text {
-                                        anchors.fill: parent
-                                        text: "e.g. Restart Local Containers"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        color: Theme.textMuted
-                                        opacity: 0.5
-                                        visible: !nameInput.text && !nameInput.activeFocus
-                                    }
-                                }
-                            }
-                        }
-
-                        // Field 2: Command
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-
-                            Text {
-                                text: "COMMAND TO EXECUTE"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.textMuted
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 36
-                                radius: 8
-                                color: Theme.bgCard
-                                border.color: cmdInput.activeFocus ? Theme.accentEmerald : Theme.borderDim
-                                border.width: 1
-
-                                TextInput {
-                                    id: cmdInput
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    text: runnerWindow.newCommand
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 10
-                                    color: Theme.accentSky
-                                    onTextChanged: runnerWindow.newCommand = text
-
-                                    Text {
-                                        anchors.fill: parent
-                                        text: "e.g. docker restart lms-local-celery"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        color: Theme.textMuted
-                                        opacity: 0.5
-                                        visible: !cmdInput.text && !cmdInput.activeFocus
-                                    }
-                                }
-                            }
-                        }
-
-                        // Field 3: Category
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-
-                            Text {
-                                text: "CATEGORY"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.textMuted
-                            }
-
-                            RowLayout {
-                                spacing: 8
-
-                                Repeater {
-                                    model: ["Backend", "Docker", "Git", "Scripts", "Custom"]
-
-                                    delegate: Rectangle {
-                                        required property string modelData
-                                        height: 26
-                                        implicitWidth: catOptText.implicitWidth + 14
-                                        radius: 6
-                                        color: runnerWindow.newCategory === modelData ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2) : Theme.bgCard
-                                        border.color: runnerWindow.newCategory === modelData ? Theme.accentEmerald : Theme.borderDim
-                                        border.width: 1
-
-                                        Text {
-                                            id: catOptText
-                                            anchors.centerIn: parent
-                                            text: modelData
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 10
-                                            font.bold: runnerWindow.newCategory === modelData
-                                            color: runnerWindow.newCategory === modelData ? Theme.accentEmerald : Theme.textSecondary
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: runnerWindow.newCategory = modelData
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Field 4: Interactive Yes / No
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 6
-
-                            Text {
-                                text: "EXECUTION MODE"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.textMuted
+                            Text { text: "Task Name"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textSecondary }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 36
+                                radius: 10
+                                color: Qt.rgba(0, 0, 0, 0.38)
+                                border.color: Theme.borderDim
+                                border.width: 1
+                                TextInput {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 12
+                                    text: runnerWindow.newName
+                                    onTextChanged: runnerWindow.newName = text
+                                }
                             }
+                        }
 
-                            RowLayout {
-                                spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text { text: "Shell Command"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textSecondary }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 36
+                                radius: 10
+                                color: Qt.rgba(0, 0, 0, 0.38)
+                                border.color: Theme.borderDim
+                                border.width: 1
+                                TextInput {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    color: Theme.textPrimary
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                    text: runnerWindow.newCommand
+                                    onTextChanged: runnerWindow.newCommand = text
+                                }
+                            }
+                        }
 
-                                // Option NO (Silent Background)
-                                Rectangle {
-                                    height: 38
-                                    implicitWidth: optNoRow.implicitWidth + 24
-                                    radius: 8
-                                    color: !runnerWindow.newInteractive ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2) : Theme.bgCard
-                                    border.color: !runnerWindow.newInteractive ? Theme.accentEmerald : Theme.borderDim
-                                    border.width: 1
-
-                                    RowLayout {
-                                        id: optNoRow
+                        RowLayout {
+                            spacing: 8
+                            Text { text: "Category:"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textSecondary }
+                            Repeater {
+                                model: ["System", "Dev", "Network", "Media"]
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    readonly property bool active: runnerWindow.newCategory === modelData
+                                    height: 26
+                                    radius: 13
+                                    implicitWidth: ncLbl.implicitWidth + 14
+                                    color: active ? Theme.accentEmerald : Qt.rgba(255, 255, 255, 0.06)
+                                    Text {
+                                        id: ncLbl
                                         anchors.centerIn: parent
-                                        spacing: 7
-
-                                        Icon {
-                                            name: "zap"
-                                            size: 13
-                                            color: !runnerWindow.newInteractive ? Theme.accentEmerald : Theme.textMuted
-                                        }
-
-                                        Text {
-                                            id: optNoText
-                                            text: "No (Silent Background)"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 10
-                                            font.bold: !runnerWindow.newInteractive
-                                            color: !runnerWindow.newInteractive ? Theme.accentEmerald : Theme.textSecondary
-                                        }
+                                        text: modelData
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: active
+                                        color: active ? "#071018" : Theme.textSecondary
                                     }
-
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: runnerWindow.newInteractive = false
-                                    }
-                                }
-
-                                // Option YES (Interactive Kitty Terminal)
-                                Rectangle {
-                                    height: 38
-                                    implicitWidth: optYesRow.implicitWidth + 24
-                                    radius: 8
-                                    color: runnerWindow.newInteractive ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.2) : Theme.bgCard
-                                    border.color: runnerWindow.newInteractive ? Theme.accentViolet : Theme.borderDim
-                                    border.width: 1
-
-                                    RowLayout {
-                                        id: optYesRow
-                                        anchors.centerIn: parent
-                                        spacing: 7
-
-                                        Icon {
-                                            name: "terminal"
-                                            size: 13
-                                            color: runnerWindow.newInteractive ? Theme.accentViolet : Theme.textMuted
-                                        }
-
-                                        Text {
-                                            id: optYesText
-                                            text: "Yes (Interactive Kitty Terminal)"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 10
-                                            font.bold: runnerWindow.newInteractive
-                                            color: runnerWindow.newInteractive ? Theme.accentViolet : Theme.textSecondary
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: runnerWindow.newInteractive = true
+                                        onClicked: runnerWindow.newCategory = modelData
                                     }
                                 }
                             }
+                        }
+
+                        RowLayout {
+                            spacing: 8
+                            Rectangle {
+                                width: 18; height: 18; radius: 5
+                                color: runnerWindow.newInteractive ? Theme.accentEmerald : "transparent"
+                                border.color: Theme.accentEmerald; border.width: 1
+                                Text { anchors.centerIn: parent; text: runnerWindow.newInteractive ? "✓" : ""; font.pixelSize: 11; color: "#071018" }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: runnerWindow.newInteractive = !runnerWindow.newInteractive }
+                            }
+                            Text { text: "Run interactively in Kitty terminal"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textSecondary }
                         }
 
                         Item { Layout.fillHeight: true }
 
-                        // Form Buttons
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
-
                             Item { Layout.fillWidth: true }
-
                             Rectangle {
                                 height: 34
-                                implicitWidth: cancelFormText.implicitWidth + 22
-                                radius: 8
-                                color: Theme.bgPill
-                                border.color: Theme.borderDim
-                                border.width: 1
-
+                                radius: 17
+                                implicitWidth: saveBtnTxt.implicitWidth + 24
+                                color: (runnerWindow.newName.trim() && runnerWindow.newCommand.trim()) ? Theme.accentEmerald : Qt.rgba(255, 255, 255, 0.08)
                                 Text {
-                                    id: cancelFormText
-                                    anchors.centerIn: parent
-                                    text: "Cancel"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    color: Theme.textSecondary
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: showCreateModal = false
-                                }
-                            }
-
-                            Rectangle {
-                                height: 34
-                                implicitWidth: saveFormText.implicitWidth + 26
-                                radius: 8
-                                color: ShellState.plasticEnabled ? "transparent" : ((runnerWindow.newName.trim() && runnerWindow.newCommand.trim()) ? Theme.accentEmerald : Theme.bgPill)
-                                border.color: ShellState.plasticEnabled ? "transparent" : ((runnerWindow.newName.trim() && runnerWindow.newCommand.trim()) ? Theme.accentEmerald : Theme.borderDim)
-                                border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                LiquidGlassSurface {
-                                    radius: 8
-                                    visible: ShellState.plasticEnabled && !!(runnerWindow.newName.trim() && runnerWindow.newCommand.trim())
-                                    accentColor: Theme.accentEmerald
-                                    showShadow: false
-                                }
-
-                                Text {
-                                    id: saveFormText
+                                    id: saveBtnTxt
                                     anchors.centerIn: parent
                                     text: "Save & Add Task"
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: 12
                                     font.bold: true
-                                    color: (runnerWindow.newName.trim() && runnerWindow.newCommand.trim()) ? "#000000" : Theme.textMuted
+                                    color: (runnerWindow.newName.trim() && runnerWindow.newCommand.trim()) ? "#071018" : Theme.textMuted
                                 }
-
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    enabled: !!(runnerWindow.newName.trim() && runnerWindow.newCommand.trim())
+                                    enabled: Boolean(runnerWindow.newName.trim() && runnerWindow.newCommand.trim())
                                     onClicked: {
-                                        TaskRunnerService.createTask(
-                                            runnerWindow.newName.trim(),
-                                            runnerWindow.newCommand.trim(),
-                                            runnerWindow.newInteractive,
-                                            runnerWindow.newCategory
-                                        );
-                                        showCreateModal = false;
-                                        runnerWindow.showToast("Task '" + runnerWindow.newName + "' saved!");
+                                        TaskRunnerService.createTask(runnerWindow.newName.trim(), runnerWindow.newCommand.trim(), runnerWindow.newInteractive, runnerWindow.newCategory);
+                                        runnerWindow.showToast(`Saved '${runnerWindow.newName.trim()}'`);
+                                        runnerWindow.newName = "";
+                                        runnerWindow.newCommand = "";
+                                        runnerWindow.showCreateModal = false;
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // ── Footer Bar ──────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
+                    // Mode B: Selected Task Inspector + Live Output
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 20
+                        spacing: 12
+                        visible: !runnerWindow.showCreateModal && runnerWindow.selectedTask !== null
 
-                // Toast notification pill
-                Rectangle {
-                    visible: copiedNotificationText.length > 0
-                    height: 22
-                    implicitWidth: toastRunnerRow.implicitWidth + 18
-                    radius: 11
-                    color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2)
-                    border.color: Theme.accentEmerald
-                    border.width: 1
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: runnerWindow.selectedTask ? runnerWindow.selectedTask.name : ""
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 17
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    text: runnerWindow.selectedTask ? `${runnerWindow.selectedTask.category || "General"} • ${runnerWindow.selectedTask.interactive ? "Interactive Terminal" : "Background"}` : ""
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.accentEmerald
+                                }
+                            }
 
-                    RowLayout {
-                        id: toastRunnerRow
-                        anchors.centerIn: parent
-                        spacing: 5
+                            Rectangle {
+                                height: 30
+                                radius: 15
+                                implicitWidth: delTaskTxt.implicitWidth + 16
+                                color: delTaskHover.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.25) : Qt.rgba(255, 255, 255, 0.06)
+                                border.color: delTaskHover.containsMouse ? Theme.accentRose : Theme.borderDim
+                                border.width: 1
+                                Text { id: delTaskTxt; anchors.centerIn: parent; text: "Delete"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.accentRose }
+                                MouseArea {
+                                    id: delTaskHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (runnerWindow.selectedTask) {
+                                            TaskRunnerService.deleteTask(runnerWindow.selectedTask.id);
+                                            runnerWindow.selectedIndex = 0;
+                                        }
+                                    }
+                                }
+                            }
 
-                        Icon {
-                            name: "check"
-                            size: 10
-                            color: Theme.accentEmerald
+                            Rectangle {
+                                height: 30
+                                radius: 15
+                                implicitWidth: runTaskTxt.implicitWidth + 22
+                                color: Theme.accentEmerald
+                                Text { id: runTaskTxt; anchors.centerIn: parent; text: "↵ Run Task"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: "#071018" }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: runnerWindow.runSelected()
+                                }
+                            }
+                        }
+
+                        // Command Preview Box
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: cmdPreviewTxt.implicitHeight + 20
+                            radius: 12
+                            color: Qt.rgba(0, 0, 0, 0.40)
+                            border.color: Theme.borderDim
+                            border.width: 1
+                            TextEdit {
+                                id: cmdPreviewTxt
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                text: runnerWindow.selectedTask ? (runnerWindow.selectedTask.command || "") : ""
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                color: Theme.accentCyan
+                                wrapMode: TextEdit.Wrap
+                                readOnly: true
+                                selectByMouse: true
+                            }
                         }
 
                         Text {
-                            text: copiedNotificationText
+                            text: "EXECUTION OUTPUT"
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: 10
                             font.bold: true
-                            color: Theme.accentEmerald
+                            color: Theme.textMuted
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 12
+                            color: Qt.rgba(0, 0, 0, 0.42)
+                            border.color: Theme.borderDim
+                            border.width: 1
+                            clip: true
+
+                            Flickable {
+                                id: outFlick
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                contentWidth: width
+                                contentHeight: outEdit.implicitHeight
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+
+                                ScrollBar.vertical: ScrollBar {
+                                    active: true
+                                    policy: outFlick.contentHeight > outFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                                }
+
+                                TextEdit {
+                                    id: outEdit
+                                    width: outFlick.width - 8
+                                    text: TaskRunnerService.runningTaskId !== ""
+                                        ? "Executing task..."
+                                        : (TaskRunnerService.lastExecutedResult || "Press Enter or click 'Run Task' to execute.")
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    color: Theme.textSecondary
+                                    wrapMode: TextEdit.Wrap
+                                    readOnly: true
+                                    selectByMouse: true
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: runnerWindow.toastText
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.accentEmerald
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: "↑↓ / Wheel Scroll Arc  •  ↵ Run  •  Esc Close"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.textMuted
+                            }
                         }
                     }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Text {
-                    text: "SUPER + R to toggle  •  ESC to close  •  Click Run to execute"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 9
-                    color: Theme.textMuted
                 }
             }
         }

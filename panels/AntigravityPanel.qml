@@ -616,67 +616,6 @@ PanelWindow {
                         }
                     }
 
-                    // Claude & GPT Quota Limits
-                    Column {
-                        width: parent.width
-                        spacing: 5
-
-                        RowLayout {
-                            width: parent.width
-                            Text { text: "Claude & GPT Limit Remaining"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textSecondary }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: "5h: " + AntigravityService.claude5hRemaining + "% | Wk: " + AntigravityService.claudeWeeklyRemaining + "%"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: AntigravityService.claudeWeeklyRemaining < 20 ? Theme.accentRose : (AntigravityService.claudeWeeklyRemaining < 50 ? Theme.accentAmber : Theme.accentViolet)
-                            }
-                        }
-
-                        RowLayout {
-                            width: parent.width
-                            spacing: 8
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 6
-                                radius: 3
-                                color: Theme.bgBase
-
-                                Rectangle {
-                                    height: parent.height
-                                    width: Math.max(4, parent.width * Math.min(1.0, AntigravityService.claude5hRemaining / 100.0))
-                                    radius: 3
-                                    color: Theme.accentViolet
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 6
-                                radius: 3
-                                color: Theme.bgBase
-
-                                Rectangle {
-                                    height: parent.height
-                                    width: Math.max(4, parent.width * Math.min(1.0, AntigravityService.claudeWeeklyRemaining / 100.0))
-                                    radius: 3
-                                    color: AntigravityService.claudeWeeklyRemaining < 20 ? Theme.accentRose : (AntigravityService.claudeWeeklyRemaining < 50 ? Theme.accentAmber : Theme.accentViolet)
-                                }
-                            }
-                        }
-
-                        Text {
-                            width: parent.width
-                            text: hudWindow.cleanDesc(AntigravityService.claudeWeeklyDesc) || "Weekly 3rd party model allocation."
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            color: Theme.textMuted
-                            wrapMode: Text.Wrap
-                        }
-                    }
-
                     // Activity snippet
                     Rectangle {
                         width: parent.width

@@ -25,1925 +25,674 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.dockerOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    property string activeTab: "containers" // "containers", "images"
-    property string statusFilter: "all"     // "all", "running", "stopped", "compose"
-    property bool showLogDrawer: false
-    property string selectedLogLines: "150"
-    property string confirmDeleteTarget: ""
-    property string copiedNotificationText: ""
+    property string activeTab: "all" // "all" | "running" | "stopped" | "images"
+    property int selectedIndex: 0
+    property int selectedLogLines: 100
+
+    readonly property bool isImagesMode: activeTab === "images"
+
+    readonly property var filteredItems: {
+        const _d1 = DockerService.containers;
+        const _d2 = DockerService.images;
+        const q = searchInput.text.trim().toLowerCase();
+
+        if (isImagesMode) {
+            const imgs = DockerService.images || [];
+            if (!q) return imgs;
+            return imgs.filter(img => {
+                const repo = (img.repository || "").toLowerCase();
+                const tag = (img.tag || "").toLowerCase();
+                const id = (img.id || "").toLowerCase();
+                return repo.indexOf(q) !== -1 || tag.indexOf(q) !== -1 || id.indexOf(q) !== -1;
+            });
+        }
+
+        const list = DockerService.containers || [];
+        return list.filter(c => {
+            if (activeTab === "running" && c.state !== "running") return false;
+            if (activeTab === "stopped" && c.state === "running") return false;
+            if (q) {
+                const name = (c.name || "").toLowerCase();
+                const image = (c.image || "").toLowerCase();
+                const proj = (c.compose_project || "").toLowerCase();
+                return name.indexOf(q) !== -1 || image.indexOf(q) !== -1 || proj.indexOf(q) !== -1;
+            }
+            return true;
+        });
+    }
+
+    readonly property var selectedItem: {
+        if (filteredItems.length > 0 && selectedIndex >= 0 && selectedIndex < filteredItems.length) {
+            return filteredItems[selectedIndex];
+        }
+        return null;
+    }
 
     onVisibleChanged: {
         if (visible) {
             searchInput.text = "";
-            activeTab = "containers";
-            statusFilter = "all";
-            showLogDrawer = false;
-            confirmDeleteTarget = "";
+            selectedIndex = 0;
             DockerService.refresh();
             DockerService.updateStats();
-            Qt.callLater(() => {
-                searchInput.forceActiveFocus();
-            });
+            Qt.callLater(() => searchInput.forceActiveFocus());
         }
     }
 
-    // Reactive properties for filtered lists
-    readonly property var filteredContainers: {
-        const _dummy = DockerService.containers;
-        const _q = searchInput.text;
-        const _sf = statusFilter;
-        return dockerWindow.getFilteredContainers();
-    }
-
-    readonly property var filteredImages: {
-        const _dummy = DockerService.images;
-        const _q = searchInput.text;
-        return dockerWindow.getFilteredImages();
-    }
-
-    // Helper to filter containers
-    function getFilteredContainers() {
-        const list = DockerService.containers || [];
-        const q = searchInput.text.toLowerCase().trim();
-        return list.filter(c => {
-            if (statusFilter === "running" && c.state !== "running") return false;
-            if (statusFilter === "stopped" && c.state === "running") return false;
-            if (statusFilter === "compose" && (!c.compose_project || c.compose_project.length === 0)) return false;
-
-            if (q.length > 0) {
-                const name = (c.name || "").toLowerCase();
-                const image = (c.image || "").toLowerCase();
-                const id = (c.id || "").toLowerCase();
-                const ports = (c.ports || "").toLowerCase();
-                const proj = (c.compose_project || "").toLowerCase();
-                const status = (c.status || "").toLowerCase();
-                return name.includes(q) || image.includes(q) || id.includes(q) || ports.includes(q) || proj.includes(q) || status.includes(q);
+    onSelectedItemChanged: {
+        if (visible && !isImagesMode && selectedItem && selectedItem.name) {
+            if (DockerService.activeLogContainer !== selectedItem.name) {
+                DockerService.fetchLogs(selectedItem.name, selectedLogLines);
             }
-            return true;
-        });
+        }
     }
 
-    // Helper to filter images
-    function getFilteredImages() {
-        const list = DockerService.images || [];
-        const q = searchInput.text.toLowerCase().trim();
-        return list.filter(img => {
-            if (q.length > 0) {
-                const repo = (img.repository || "").toLowerCase();
-                const tag = (img.tag || "").toLowerCase();
-                const id = (img.id || "").toLowerCase();
-                return repo.includes(q) || tag.includes(q) || id.includes(q);
-            }
-            return true;
-        });
+    function moveSelection(delta) {
+        const len = filteredItems.length;
+        if (len <= 0) return;
+        selectedIndex = Math.max(0, Math.min(len - 1, selectedIndex + delta));
     }
 
-    function showCopiedToast(msg) {
-        copiedNotificationText = msg;
-        copyToastTimer.restart();
-    }
-
-    Timer {
-        id: copyToastTimer
-        interval: 2200
-        repeat: false
-        onTriggered: copiedNotificationText = ""
-    }
-
-    // ── Backdrop Dimmer ─────────────────────────────────────────────────────
+    // Backdrop dimmer
     MouseArea {
         anchors.fill: parent
-        onClicked: {
-            if (confirmDeleteTarget !== "") {
-                confirmDeleteTarget = "";
-            } else if (showLogDrawer) {
-                showLogDrawer = false;
-            } else {
-                ShellState.dockerOpen = false;
-            }
-        }
-
+        onClicked: ShellState.dockerOpen = false
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.72
+            opacity: dockerWindow.visible ? 0.62 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 
-    // ── Main Glassmorphic Modal Card ────────────────────────────────────────
-    Rectangle {
-        id: card
-        width: 920
-        height: 660
-        anchors.centerIn: parent
-        radius: 18
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: 18
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentSky
-            showShadow: true
-        }
-        clip: true
-
-        Keys.onEscapePressed: {
-            if (confirmDeleteTarget !== "") {
-                confirmDeleteTarget = "";
-            } else if (showLogDrawer) {
-                showLogDrawer = false;
-            } else {
-                ShellState.dockerOpen = false;
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {} // Prevents backdrop click propagation
-        }
+    Item {
+        id: stageRoot
+        anchors.fill: parent
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 1080)
+            spacing: 18
 
-            // ── Header Bar ──────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                // Docker Icon Box (Plastic Gem)
-                Rectangle {
-                    width: 42
-                    height: 42
-                    radius: 12
-                    color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.15)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentSky
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 12
-                        visible: ShellState.plasticEnabled
-                        accentColor: Theme.accentSky
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "layers"
-                        size: 20
-                        color: Theme.accentSky
-                    }
-                }
-
-                // Title & Telemetry summary
-                ColumnLayout {
-                    spacing: 3
-                    Layout.fillWidth: true
-
-                    RowLayout {
-                        spacing: 8
-
-                        Text {
-                            text: "DOCKER CONTAINER MANAGER"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 14
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        // Daemon Status Badge
-                        Rectangle {
-                            height: 18
-                            implicitWidth: daemonStatusRow.implicitWidth + 10
-                            radius: 9
-                            color: ShellState.plasticEnabled ? "transparent" : (DockerService.daemonRunning
-                                   ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.15)
-                                   : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.15))
-                            border.color: ShellState.plasticEnabled ? "transparent" : (DockerService.daemonRunning ? Theme.accentEmerald : Theme.accentRose)
-                            border.width: ShellState.plasticEnabled ? 0 : 1
-
-                            LiquidGlassSurface {
-                                radius: 9
-                                visible: ShellState.plasticEnabled
-                                accentColor: DockerService.daemonRunning ? Theme.accentEmerald : Theme.accentRose
-                                showShadow: false
-                            }
-
-                            RowLayout {
-                                id: daemonStatusRow
-                                anchors.centerIn: parent
-                                spacing: 4
-
-                                Rectangle {
-                                    width: 6
-                                    height: 6
-                                    radius: 3
-                                    color: DockerService.daemonRunning ? Theme.accentEmerald : Theme.accentRose
-                                }
-
-                                Text {
-                                    text: DockerService.daemonRunning ? "DAEMON ONLINE" : "DAEMON OFFLINE"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    color: DockerService.daemonRunning ? Theme.accentEmerald : Theme.accentRose
-                                }
-                            }
-                        }
-                    }
-
-                    // Secondary telemetry chips
-                    RowLayout {
-                        spacing: 10
-
-                        Text {
-                            text: "● " + DockerService.summary.running + " running"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: Theme.accentEmerald
-                        }
-
-                        Text {
-                            text: "○ " + DockerService.summary.stopped + " stopped"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            color: Theme.textMuted
-                        }
-
-                        Text {
-                            text: "◆ " + DockerService.summary.images_count + " images"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            color: Theme.accentViolet
-                        }
-
-                        Text {
-                            text: "•  Updated " + DockerService.lastUpdated
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
-                            color: Theme.textMuted
-                        }
-                    }
-                }
-
-                // Global Quick Action: Prune Stopped (Plastic Button)
-                Rectangle {
-                    height: 28
-                    implicitWidth: pruneText.implicitWidth + 16
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (pruneMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : (pruneMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled
-                        accentColor: pruneMouse.containsMouse ? Theme.accentRose : Theme.borderDim
-                        hovered: pruneMouse.containsMouse
-                        pressed: pruneMouse.pressed
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Icon {
-                            name: "trash-2"
-                            size: 11
-                            color: pruneMouse.containsMouse ? Theme.accentRose : Theme.textSecondary
-                        }
-
-                        Text {
-                            id: pruneText
-                            text: "Prune Stopped"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: pruneMouse.containsMouse ? Theme.accentRose : Theme.textSecondary
-                        }
-                    }
-
-                    MouseArea {
-                        id: pruneMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            DockerService.pruneContainers();
-                            showCopiedToast("Pruning stopped containers...");
-                        }
-                    }
-                }
-
-                // Refresh Button (Plastic Gem)
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (refreshMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled && refreshMouse.containsMouse
-                        accentColor: Theme.accentSky
-                        hovered: refreshMouse.containsMouse
-                        pressed: refreshMouse.pressed
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "refresh-cw"
-                        size: 13
-                        color: refreshMouse.containsMouse ? Theme.accentSky : Theme.textMuted
-
-                        RotationAnimation on rotation {
-                            running: DockerService.loading || DockerService.statsLoading
-                            loops: Animation.Infinite
-                            from: 0; to: 360
-                            duration: 1000
-                        }
-                    }
-
-                    MouseArea {
-                        id: refreshMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            DockerService.refresh();
-                            DockerService.updateStats();
-                        }
-                    }
-                }
-
-                // Close Button (Plastic Gem)
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 8
-                    color: ShellState.plasticEnabled ? "transparent" : (closeMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                    border.color: ShellState.plasticEnabled ? "transparent" : (closeMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 8
-                        visible: ShellState.plasticEnabled && closeMouse.containsMouse
-                        accentColor: Theme.accentRose
-                        hovered: closeMouse.containsMouse
-                        pressed: closeMouse.pressed
-                        showShadow: false
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "x"
-                        size: 13
-                        color: closeMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.dockerOpen = false
-                    }
-                }
-            }
-
-            // Divider line
+            // ── Top Floating Pill Bar ───────────────────────────────────────
             Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: Theme.borderDim
+                Layout.alignment: Qt.AlignHCenter
+                height: 44
+                radius: 22
+                implicitWidth: Math.min(parent.width, topBarRow.implicitWidth + 24)
+                color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.68) : Theme.bgModal
+                border.color: Qt.rgba(1, 1, 1, 0.16)
+                border.width: 1
+
+                LiquidGlassSurface {
+                    radius: 22
+                    visible: ShellState.glassEnabled
+                    accentColor: Theme.accentSky
+                    showShadow: true
+                }
+
+                RowLayout {
+                    id: topBarRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    // Daemon status dot
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: DockerService.daemonRunning ? Theme.accentEmerald : Theme.accentRose
+                        Layout.leftMargin: 4
+                    }
+
+                    Text {
+                        text: "DOCKER"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: Theme.textPrimary
+                    }
+
+                    // Filter Pills
+                    Repeater {
+                        model: [
+                            { id: "all",     label: `All (${DockerService.summary.total})` },
+                            { id: "running", label: `Run (${DockerService.summary.running})` },
+                            { id: "stopped", label: `Stop (${DockerService.summary.stopped})` },
+                            { id: "images",  label: `Images (${DockerService.summary.images_count})` }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool active: dockerWindow.activeTab === modelData.id
+                            height: 28
+                            radius: 14
+                            implicitWidth: tabLbl.implicitWidth + 16
+                            color: active ? Qt.rgba(1, 1, 1, 0.16) : (tabHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                            border.color: active ? Qt.rgba(1, 1, 1, 0.75) : "transparent"
+                            border.width: active ? 1.5 : 0
+
+                            Text {
+                                id: tabLbl
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: active
+                                color: active ? Theme.textPrimary : Theme.textSecondary
+                            }
+                            MouseArea {
+                                id: tabHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    dockerWindow.activeTab = modelData.id;
+                                    dockerWindow.selectedIndex = 0;
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { width: 1; height: 18; color: Qt.rgba(1, 1, 1, 0.16) }
+
+                    // Search
+                    Rectangle {
+                        width: 190
+                        height: 28
+                        radius: 14
+                        color: Qt.rgba(0, 0, 0, 0.35)
+                        border.color: searchInput.activeFocus ? Theme.accentSky : Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 1
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+                            Text { text: "󰍉"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.textMuted }
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                clip: true
+                                onTextChanged: dockerWindow.selectedIndex = 0
+                                Keys.onDownPressed: dockerWindow.moveSelection(1)
+                                Keys.onUpPressed: dockerWindow.moveSelection(-1)
+                                Keys.onEscapePressed: {
+                                    if (text !== "") text = "";
+                                    else ShellState.dockerOpen = false;
+                                }
+                                Text {
+                                    anchors.fill: parent
+                                    text: "Filter..."
+                                    color: Theme.textMuted
+                                    font: parent.font
+                                    visible: parent.text === ""
+                                }
+                            }
+                        }
+                    }
+
+                    // Prune button
+                    Rectangle {
+                        height: 26
+                        radius: 13
+                        implicitWidth: pruneTxt.implicitWidth + 14
+                        color: pruneHover.containsMouse ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.24) : Qt.rgba(255, 255, 255, 0.06)
+                        Text {
+                            id: pruneTxt
+                            anchors.centerIn: parent
+                            text: "Prune"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: pruneHover.containsMouse ? Theme.accentAmber : Theme.textSecondary
+                        }
+                        MouseArea {
+                            id: pruneHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: DockerService.pruneContainers()
+                        }
+                    }
+
+                    // Refresh button
+                    Rectangle {
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: refHover.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.06)
+                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontMono; font.pixelSize: 13; color: Theme.textPrimary }
+                        MouseArea {
+                            id: refHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                DockerService.refresh();
+                                DockerService.updateStats();
+                            }
+                        }
+                    }
+
+                    // Close X
+                    Rectangle {
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: closeHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.28) : "transparent"
+                        Text { anchors.centerIn: parent; text: "✕"; font.pixelSize: 11; color: Theme.textSecondary }
+                        MouseArea {
+                            id: closeHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.dockerOpen = false
+                        }
+                    }
+                }
             }
 
-            // ── Navigation, Filters & Search Bar ────────────────────────────
+            // ── Main Split: Left Vertical Curved-Arc + Right Inspector & Logs ──
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                Layout.preferredHeight: 540
+                spacing: 24
 
-                // Main Tabs (Containers / Images)
-                RowLayout {
-                    spacing: 6
-
-                    // Containers Tab Button (Plastic Capsule)
-                    Rectangle {
-                        id: contTabBtn
-                        height: 30
-                        implicitWidth: contTabRow.implicitWidth + 18
-                        radius: 8
-                        color: ShellState.plasticEnabled ? "transparent" : (activeTab === "containers" ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2) : Theme.bgPill)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (activeTab === "containers" ? Theme.accentSky : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 8
-                            visible: ShellState.plasticEnabled && activeTab === "containers"
-                            accentColor: Theme.accentSky
-                            showShadow: false
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 8
-                            visible: ShellState.plasticEnabled && activeTab !== "containers"
-                            color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                            border.width: 1
-                        }
-
-                        RowLayout {
-                            id: contTabRow
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            Text {
-                                text: "📦 Containers"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: activeTab === "containers" ? Theme.accentSky : Theme.textSecondary
-                            }
-
-                            Rectangle {
-                                height: 16
-                                implicitWidth: contCountText.implicitWidth + 8
-                                radius: 8
-                                color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
-
-                                Text {
-                                    id: contCountText
-                                    anchors.centerIn: parent
-                                    text: DockerService.summary.total
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    color: Theme.accentSky
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: activeTab = "containers"
-                        }
-                    }
-
-                    // Images Tab Button (Plastic Capsule)
-                    Rectangle {
-                        id: imgTabBtn
-                        height: 30
-                        implicitWidth: imgTabRow.implicitWidth + 18
-                        radius: 8
-                        color: ShellState.plasticEnabled ? "transparent" : (activeTab === "images" ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.2) : Theme.bgPill)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (activeTab === "images" ? Theme.accentViolet : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 8
-                            visible: ShellState.plasticEnabled && activeTab === "images"
-                            accentColor: Theme.accentViolet
-                            showShadow: false
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 8
-                            visible: ShellState.plasticEnabled && activeTab !== "images"
-                            color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                            border.width: 1
-                        }
-
-                        RowLayout {
-                            id: imgTabRow
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            Text {
-                                text: "🖼 Images"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: activeTab === "images" ? Theme.accentViolet : Theme.textSecondary
-                            }
-
-                            Rectangle {
-                                height: 16
-                                implicitWidth: imgCountText.implicitWidth + 8
-                                radius: 8
-                                color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.2)
-
-                                Text {
-                                    id: imgCountText
-                                    anchors.centerIn: parent
-                                    text: DockerService.summary.images_count
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    color: Theme.accentViolet
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: activeTab = "images"
-                        }
-                    }
-                }
-
-                // Sub-filter chips (only visible when in containers tab)
-                RowLayout {
-                    spacing: 5
-                    visible: activeTab === "containers"
-
-                    // "All" chip (Plastic Pill)
-                    Rectangle {
-                        id: allChipBtn
-                        height: 26
-                        implicitWidth: allChipText.implicitWidth + 14
-                        radius: 13
-                        color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "all" ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.25) : Theme.bgPill)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "all" ? Theme.accentCyan : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 13
-                            visible: ShellState.plasticEnabled && (statusFilter === "all" || allChipMouse.containsMouse)
-                            accentColor: Theme.accentCyan
-                            hovered: allChipMouse.containsMouse
-                            pressed: allChipMouse.pressed
-                            showShadow: false
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 13
-                            visible: ShellState.plasticEnabled && statusFilter !== "all" && !allChipMouse.containsMouse
-                            color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                            border.width: 1
-                        }
-
-                        Text {
-                            id: allChipText
-                            anchors.centerIn: parent
-                            text: "All"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.bold: statusFilter === "all"
-                            color: statusFilter === "all" ? Theme.accentCyan : Theme.textMuted
-                        }
-
-                        MouseArea {
-                            id: allChipMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: statusFilter = "all"
-                        }
-                    }
-
-                    // "Running" chip (Plastic Pill)
-                    Rectangle {
-                        id: runChipBtn
-                        height: 26
-                        implicitWidth: runChipText.implicitWidth + 14
-                        radius: 13
-                        color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "running" ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.25) : Theme.bgPill)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "running" ? Theme.accentEmerald : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 13
-                            visible: ShellState.plasticEnabled && (statusFilter === "running" || runChipMouse.containsMouse)
-                            accentColor: Theme.accentEmerald
-                            hovered: runChipMouse.containsMouse
-                            pressed: runChipMouse.pressed
-                            showShadow: false
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 13
-                            visible: ShellState.plasticEnabled && statusFilter !== "running" && !runChipMouse.containsMouse
-                            color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                            border.width: 1
-                        }
-
-                        Text {
-                            id: runChipText
-                            anchors.centerIn: parent
-                            text: "Running (" + DockerService.summary.running + ")"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.bold: statusFilter === "running"
-                            color: statusFilter === "running" ? Theme.accentEmerald : Theme.textMuted
-                        }
-
-                        MouseArea {
-                            id: runChipMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: statusFilter = "running"
-                        }
-                    }
-
-                    // "Stopped" chip (Plastic Pill)
-                    Rectangle {
-                        id: stopChipBtn
-                        height: 26
-                        implicitWidth: stopChipText.implicitWidth + 14
-                        radius: 13
-                        color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "stopped" ? Qt.rgba(Theme.textSecondary.r, Theme.textSecondary.g, Theme.textSecondary.b, 0.25) : Theme.bgPill)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "stopped" ? Theme.textSecondary : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 13
-                            visible: ShellState.plasticEnabled && (statusFilter === "stopped" || stopChipMouse.containsMouse)
-                            accentColor: Theme.textSecondary
-                            hovered: stopChipMouse.containsMouse
-                            pressed: stopChipMouse.pressed
-                            showShadow: false
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 13
-                            visible: ShellState.plasticEnabled && statusFilter !== "stopped" && !stopChipMouse.containsMouse
-                            color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                            border.width: 1
-                        }
-
-                        Text {
-                            id: stopChipText
-                            anchors.centerIn: parent
-                            text: "Stopped (" + DockerService.summary.stopped + ")"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.bold: statusFilter === "stopped"
-                            color: statusFilter === "stopped" ? Theme.textPrimary : Theme.textMuted
-                        }
-
-                        MouseArea {
-                            id: stopChipMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: statusFilter = "stopped"
-                        }
-                    }
-
-                    // "Compose Stacks" chip (Plastic Pill)
-                    Rectangle {
-                        id: compChipBtn
-                        height: 26
-                        implicitWidth: compChipText.implicitWidth + 14
-                        radius: 13
-                        color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "compose" ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.25) : Theme.bgPill)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (statusFilter === "compose" ? Theme.accentViolet : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 13
-                            visible: ShellState.plasticEnabled && (statusFilter === "compose" || compChipMouse.containsMouse)
-                            accentColor: Theme.accentViolet
-                            hovered: compChipMouse.containsMouse
-                            pressed: compChipMouse.pressed
-                            showShadow: false
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 13
-                            visible: ShellState.plasticEnabled && statusFilter !== "compose" && !compChipMouse.containsMouse
-                            color: Qt.rgba(0.20, 0.28, 0.40, 0.22)
-                            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.12)
-                            border.width: 1
-                        }
-
-                        Text {
-                            id: compChipText
-                            anchors.centerIn: parent
-                            text: "Compose Stacks"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            font.bold: statusFilter === "compose"
-                            color: statusFilter === "compose" ? Theme.accentViolet : Theme.textMuted
-                        }
-
-                        MouseArea {
-                            id: compChipMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: statusFilter = "compose"
-                        }
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // Search Input Field (Plastic Channel)
-                Rectangle {
-                    height: 32
-                    implicitWidth: 260
-                    radius: 16
-                    color: ShellState.plasticEnabled ? "transparent" : Theme.bgPill
-                    border.color: ShellState.plasticEnabled ? "transparent" : (searchInput.activeFocus ? Theme.accentSky : Theme.borderDim)
-                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                    LiquidGlassSurface {
-                        radius: 16
-                        visible: ShellState.plasticEnabled
-                        accentColor: searchInput.activeFocus ? Theme.accentSky : Theme.borderDim
-                        showShadow: false
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 6
-
-                        Text {
-                            text: "🔍"
-                            font.pixelSize: 11
-                            color: Theme.textMuted
-                        }
-
-                        TextInput {
-                            id: searchInput
-                            Layout.fillWidth: true
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textPrimary
-                            selectByMouse: true
-                            clip: true
-
-                            Text {
-                                anchors.fill: parent
-                                text: activeTab === "containers" ? "Search containers, ports..." : "Search images..."
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.textMuted
-                                opacity: 0.6
-                                visible: !searchInput.text && !searchInput.activeFocus
-                            }
-                        }
-
-                        // Clear Button
-                        Text {
-                            text: "✕"
-                            font.pixelSize: 10
-                            color: Theme.textMuted
-                            visible: searchInput.text.length > 0
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: searchInput.text = ""
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Main Content Area (Containers or Images or Log Drawer) ───────
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-
-                // ── VIEW 1: Containers List ─────────────────────────────────
-                ListView {
-                    id: containersList
-                    anchors.fill: parent
-                    visible: activeTab === "containers" && !showLogDrawer
-                    spacing: 8
+                // ── LEFT: Vertical Curved-Arc Carousel ──────────────────────
+                Item {
+                    id: arcViewport
+                    Layout.preferredWidth: 420
+                    Layout.fillHeight: true
                     clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    model: dockerWindow.filteredContainers
 
-                    ScrollBar.vertical: ScrollBar {
-                        policy: containersList.contentHeight > containersList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-                    }
-
-                    // Empty placeholder
-                    Item {
+                    MouseArea {
                         anchors.fill: parent
-                        visible: containersList.count === 0 && !DockerService.loading
-
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 8
-
-                            Text {
-                                text: "📦"
-                                font.pixelSize: 32
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-
-                            Text {
-                                text: searchInput.text ? "No containers matching '" + searchInput.text + "'" : "No containers found"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: Theme.textMuted
-                                Layout.alignment: Qt.AlignHCenter
-                            }
+                        acceptedButtons: Qt.NoButton
+                        onWheel: wheel => {
+                            if (wheel.angleDelta.y < 0) dockerWindow.moveSelection(1);
+                            else if (wheel.angleDelta.y > 0) dockerWindow.moveSelection(-1);
                         }
                     }
 
-                    delegate: Rectangle {
-                        id: cCard
-                        required property var modelData
-                        required property int index
+                    Text {
+                        anchors.centerIn: parent
+                        visible: dockerWindow.filteredItems.length === 0
+                        text: DockerService.loading ? "Loading Docker..." : "No matching items"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 14
+                        color: Theme.textMuted
+                    }
 
-                        width: containersList.width - (containersList.contentHeight > containersList.height ? 10 : 0)
-                        implicitHeight: cCardCol.implicitHeight + 18
-                        radius: 12
-                        color: ShellState.plasticEnabled ? "transparent" : (cCardMouse.containsMouse ? Theme.bgHover : Theme.bgCard)
-                        border.color: ShellState.plasticEnabled ? "transparent" : (cCard.modelData.state === "running"
-                                      ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.3)
-                                      : Theme.borderDim)
-                        border.width: ShellState.plasticEnabled ? 0 : 1
+                    Repeater {
+                        model: dockerWindow.filteredItems
+                        delegate: Item {
+                            id: arcItem
+                            required property var modelData
+                            required property int index
 
-                        LiquidGlassSurface {
-                            radius: 12
-                            visible: ShellState.plasticEnabled
-                            accentColor: cCard.modelData.state === "running"
-                                ? (cCardMouse.containsMouse ? Theme.accentEmerald : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.6))
-                                : (cCardMouse.containsMouse ? Theme.accentSky : Theme.borderDim)
-                            hovered: cCardMouse.containsMouse
-                            showShadow: false
-                        }
+                            readonly property int diff: index - dockerWindow.selectedIndex
+                            readonly property int absDiff: Math.abs(diff)
+                            readonly property bool isSelected: diff === 0
+                            readonly property bool isRunning: !dockerWindow.isImagesMode && modelData.state === "running"
+                            readonly property color itemAccent: dockerWindow.isImagesMode
+                                ? Theme.accentViolet
+                                : (isRunning ? Theme.accentEmerald : Theme.accentAmber)
 
-                        // Left vertical state strip
-                        Rectangle {
-                            width: 4
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            anchors.left: parent.left
-                            anchors.topMargin: 8
-                            anchors.bottomMargin: 8
-                            radius: 2
-                            color: {
-                                if (cCard.modelData.state === "running") return Theme.accentEmerald;
-                                if (cCard.modelData.state === "paused") return Theme.accentAmber;
-                                return Theme.textMuted;
-                            }
-                        }
+                            readonly property real angleRad: Math.max(-1.25, Math.min(1.25, diff * 0.28))
+                            readonly property real arcRadius: 210
+                            readonly property real cardW: isSelected ? 336 : 302
+                            readonly property real cardH: isSelected ? 78 : 64
+                            readonly property real centerY: (arcViewport.height - cardH) / 2
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 14
-                            anchors.topMargin: 9
-                            anchors.bottomMargin: 9
-                            spacing: 12
+                            visible: absDiff <= 4
 
-                            // Container info columns
-                            ColumnLayout {
-                                id: cCardCol
-                                Layout.fillWidth: true
-                                spacing: 4
+                            width: cardW
+                            height: cardH
+                            x: 10 + (Math.cos(angleRad) * arcRadius - (arcRadius - 54))
+                            y: centerY + (diff * 74 - (diff === 0 ? 0 : (diff > 0 ? 1 : -1) * (absDiff * (absDiff - 1) * 3.5)))
+                            z: 30 - absDiff
 
-                                // Row 1: Name, Status, Compose Project, ID
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
+                            scale: isSelected ? 1.0 : Math.max(0.76, 1.0 - absDiff * 0.065)
+                            opacity: isSelected ? 1.0 : Math.max(0.14, 0.92 - absDiff * 0.19)
 
-                                    // Status dot + status string
-                                    Rectangle {
-                                        height: 18
-                                        implicitWidth: cStatusText.implicitWidth + 12
-                                        radius: 9
-                                        color: ShellState.plasticEnabled ? "transparent" : (cCard.modelData.state === "running"
-                                               ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.15)
-                                               : Qt.rgba(Theme.textMuted.r, Theme.textMuted.g, Theme.textMuted.b, 0.12))
-                                        border.color: ShellState.plasticEnabled ? "transparent" : (cCard.modelData.state === "running" ? Theme.accentEmerald : Theme.borderDim)
-                                        border.width: ShellState.plasticEnabled ? 0 : 1
+                            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
 
-                                        LiquidGlassSurface {
-                                            radius: 9
-                                            visible: ShellState.plasticEnabled
-                                            accentColor: cCard.modelData.state === "running" ? Theme.accentEmerald : Theme.textMuted
-                                            showShadow: false
-                                        }
-
-                                        RowLayout {
-                                            anchors.centerIn: parent
-                                            spacing: 4
-
-                                            Rectangle {
-                                                width: 5
-                                                height: 5
-                                                radius: 2.5
-                                                color: cCard.modelData.state === "running" ? Theme.accentEmerald : Theme.textMuted
-                                            }
-
-                                            Text {
-                                                id: cStatusText
-                                                text: (cCard.modelData.state === "running" ? "UP " : "EXITED ") + (cCard.modelData.created || "")
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 8
-                                                font.bold: true
-                                                color: cCard.modelData.state === "running" ? Theme.accentEmerald : Theme.textMuted
-                                            }
-                                        }
-                                    }
-
-                                    // Container Name
-                                    Text {
-                                        text: cCard.modelData.name ?? ""
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        color: Theme.textPrimary
-                                        elide: Text.ElideRight
-                                    }
-
-                                    // Compose stack pill if applicable
-                                    Rectangle {
-                                        visible: !!cCard.modelData.compose_project
-                                        height: 16
-                                        implicitWidth: composeText.implicitWidth + 10
-                                        radius: 4
-                                        color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.15)
-                                        border.color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.4)
-                                        border.width: 1
-
-                                        Text {
-                                            id: composeText
-                                            anchors.centerIn: parent
-                                            text: "compose: " + (cCard.modelData.compose_project || "")
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: Theme.accentViolet
-                                        }
-                                    }
-
-                                    // Short ID Pill (Click to copy)
-                                    Rectangle {
-                                        height: 16
-                                        implicitWidth: cidText.implicitWidth + 8
-                                        radius: 4
-                                        color: idMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                                        border.color: idMouse.containsMouse ? Theme.accentSky : Theme.borderDim
-                                        border.width: 1
-
-                                        Text {
-                                            id: cidText
-                                            anchors.centerIn: parent
-                                            text: cCard.modelData.id ?? ""
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: idMouse.containsMouse ? Theme.accentSky : Theme.textMuted
-                                        }
-
-                                        MouseArea {
-                                            id: idMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                Quickshell.execDetached(["wl-copy", cCard.modelData.id]);
-                                                showCopiedToast("Copied container ID " + cCard.modelData.id);
-                                            }
-                                        }
-                                    }
-
-                                    Item { Layout.fillWidth: true }
-                                }
-
-                                // Row 2: Image & Ports
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    Text {
-                                        text: "📦 " + (cCard.modelData.image ?? "")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        color: Theme.textSecondary
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Rectangle {
-                                        visible: !!cCard.modelData.ports
-                                        height: 15
-                                        implicitWidth: portsText.implicitWidth + 8
-                                        radius: 3
-                                        color: Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.14)
-                                        border.color: Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.3)
-                                        border.width: 0.5
-
-                                        Text {
-                                            id: portsText
-                                            anchors.centerIn: parent
-                                            text: "⚡ " + (cCard.modelData.ports || "")
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: Theme.accentCyan
-                                        }
-                                    }
-                                }
-
-                                // Row 3: CPU & Memory telemetry for running containers
-                                RowLayout {
-                                    visible: cCard.modelData.state === "running"
-                                    spacing: 12
-
-                                    // CPU badge
-                                    RowLayout {
-                                        spacing: 4
-                                        Text {
-                                            text: "CPU:"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: Theme.textMuted
-                                        }
-                                        Text {
-                                            text: cCard.modelData.cpu_perc || "0.0%"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: Theme.accentSky
-                                        }
-                                    }
-
-                                    // Memory badge
-                                    RowLayout {
-                                        spacing: 4
-                                        Text {
-                                            text: "RAM:"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: Theme.textMuted
-                                        }
-                                        Text {
-                                            text: (cCard.modelData.mem_usage ? cCard.modelData.mem_usage.split(" / ")[0] : "0B") + (cCard.modelData.mem_perc ? " (" + cCard.modelData.mem_perc + ")" : "")
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: Theme.accentEmerald
-                                        }
-                                    }
-                                }
-                            }
-
-                            // ── Action Buttons for Container (Apple Plastic) ──
-                            RowLayout {
-                                spacing: 6
-                                Layout.alignment: Qt.AlignVCenter
-
-                                // START / STOP Primary Toggle (Plastic Button)
-                                Rectangle {
-                                    height: 28
-                                    implicitWidth: toggleActionText.implicitWidth + 16
-                                    Layout.preferredWidth: implicitWidth
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: ShellState.plasticEnabled ? "transparent" : (cCard.modelData.state === "running"
-                                            ? (toggleActionMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.25) : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.12))
-                                            : (toggleActionMouse.containsMouse ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.25) : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.12)))
-                                    border.color: ShellState.plasticEnabled ? "transparent" : (cCard.modelData.state === "running" ? Theme.accentRose : Theme.accentEmerald)
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 7
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: cCard.modelData.state === "running" ? Theme.accentRose : Theme.accentEmerald
-                                        hovered: toggleActionMouse.containsMouse
-                                        pressed: toggleActionMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    Text {
-                                        id: toggleActionText
-                                        anchors.centerIn: parent
-                                        text: cCard.modelData.state === "running" ? "⏹ Stop" : "▶ Start"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: cCard.modelData.state === "running" ? Theme.accentRose : Theme.accentEmerald
-                                    }
-
-                                    MouseArea {
-                                        id: toggleActionMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (cCard.modelData.state === "running") {
-                                                DockerService.stopContainer(cCard.modelData.name);
-                                            } else {
-                                                DockerService.startContainer(cCard.modelData.name);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // RESTART Button (Plastic Gem)
-                                Rectangle {
-                                    visible: cCard.modelData.state === "running"
-                                    width: 28
-                                    height: 28
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: ShellState.plasticEnabled ? "transparent" : (restartMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                    border.color: ShellState.plasticEnabled ? "transparent" : (restartMouse.containsMouse ? Theme.accentCyan : Theme.borderDim)
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 7
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: restartMouse.containsMouse ? Theme.accentCyan : Theme.borderDim
-                                        hovered: restartMouse.containsMouse
-                                        pressed: restartMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        name: "refresh-cw"
-                                        size: 12
-                                        color: restartMouse.containsMouse ? Theme.accentCyan : Theme.textSecondary
-                                    }
-
-                                    MouseArea {
-                                        id: restartMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: DockerService.restartContainer(cCard.modelData.name)
-                                    }
-                                }
-
-                                // LOGS Button (Plastic Button)
-                                Rectangle {
-                                    height: 28
-                                    implicitWidth: logsBtnRow.implicitWidth + 18
-                                    Layout.preferredWidth: implicitWidth
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: ShellState.plasticEnabled ? "transparent" : (logsBtnMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                    border.color: ShellState.plasticEnabled ? "transparent" : (logsBtnMouse.containsMouse ? Theme.accentSky : Theme.borderDim)
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 7
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: logsBtnMouse.containsMouse ? Theme.accentSky : Theme.borderDim
-                                        hovered: logsBtnMouse.containsMouse
-                                        pressed: logsBtnMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    RowLayout {
-                                        id: logsBtnRow
-                                        anchors.centerIn: parent
-                                        spacing: 5
-
-                                        Icon {
-                                            name: "file-text"
-                                            size: 11
-                                            color: logsBtnMouse.containsMouse ? Theme.accentSky : Theme.textSecondary
-                                        }
-
-                                        Text {
-                                            id: logsBtnText
-                                            text: "Logs"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            color: logsBtnMouse.containsMouse ? Theme.accentSky : Theme.textSecondary
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: logsBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            showLogDrawer = true;
-                                            DockerService.fetchLogs(cCard.modelData.name, selectedLogLines);
-                                        }
-                                    }
-                                }
-
-                                // TERMINAL / CLI EXEC Button (Plastic Button)
-                                Rectangle {
-                                    visible: cCard.modelData.state === "running"
-                                    height: 28
-                                    implicitWidth: cliBtnRow.implicitWidth + 18
-                                    Layout.preferredWidth: implicitWidth
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: ShellState.plasticEnabled ? "transparent" : (cliBtnMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                    border.color: ShellState.plasticEnabled ? "transparent" : (cliBtnMouse.containsMouse ? Theme.accentViolet : Theme.borderDim)
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 7
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: cliBtnMouse.containsMouse ? Theme.accentViolet : Theme.borderDim
-                                        hovered: cliBtnMouse.containsMouse
-                                        pressed: cliBtnMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    RowLayout {
-                                        id: cliBtnRow
-                                        anchors.centerIn: parent
-                                        spacing: 5
-
-                                        Icon {
-                                            name: "terminal"
-                                            size: 11
-                                            color: cliBtnMouse.containsMouse ? Theme.accentViolet : Theme.textSecondary
-                                        }
-
-                                        Text {
-                                            id: cliBtnText
-                                            text: "CLI"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            color: cliBtnMouse.containsMouse ? Theme.accentViolet : Theme.textSecondary
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: cliBtnMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: DockerService.openTerminal(cCard.modelData.name)
-                                    }
-                                }
-
-                                // DELETE / REMOVE Button (Plastic Gem)
-                                Rectangle {
-                                    width: 28
-                                    height: 28
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: ShellState.plasticEnabled ? "transparent" : (deleteMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                                    border.color: ShellState.plasticEnabled ? "transparent" : (deleteMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                                    border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                    LiquidGlassSurface {
-                                        radius: 7
-                                        visible: ShellState.plasticEnabled
-                                        accentColor: deleteMouse.containsMouse ? Theme.accentRose : Theme.borderDim
-                                        hovered: deleteMouse.containsMouse
-                                        pressed: deleteMouse.pressed
-                                        showShadow: false
-                                    }
-
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        name: "trash-2"
-                                        size: 12
-                                        color: deleteMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                                    }
-
-                                    MouseArea {
-                                        id: deleteMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            confirmDeleteTarget = cCard.modelData.name;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Inline Delete Confirmation Overlay
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 12
-                            visible: confirmDeleteTarget === cCard.modelData.name
-                            color: Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.95)
-                            border.color: Theme.accentRose
-                            border.width: 1.5
-
-                            RowLayout {
+                            Rectangle {
                                 anchors.centerIn: parent
-                                spacing: 14
-
-                                Text {
-                                    text: "Permanently remove container '" + cCard.modelData.name + "'?"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                Rectangle {
-                                    height: 26
-                                    implicitWidth: yesDeleteText.implicitWidth + 14
-                                    radius: 6
-                                    color: Theme.accentRose
-
-                                    Text {
-                                        id: yesDeleteText
-                                        anchors.centerIn: parent
-                                        text: "Yes, Delete"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: "#FFFFFF"
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            confirmDeleteTarget = "";
-                                            DockerService.removeContainer(cCard.modelData.name);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 26
-                                    implicitWidth: cancelDeleteText.implicitWidth + 14
-                                    radius: 6
-                                    color: Theme.bgPill
-                                    border.color: Theme.borderDim
-                                    border.width: 1
-
-                                    Text {
-                                        id: cancelDeleteText
-                                        anchors.centerIn: parent
-                                        text: "Cancel"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        color: Theme.textSecondary
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: confirmDeleteTarget = ""
-                                    }
-                                }
+                                width: parent.width + 10
+                                height: parent.height + 10
+                                radius: 22
+                                visible: isSelected
+                                color: arcItem.itemAccent
+                                opacity: 0.16
                             }
-                        }
-
-                        MouseArea {
-                            id: cCardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.NoButton
-                        }
-                    }
-                }
-
-                // ── VIEW 2: Images List ─────────────────────────────────────
-                ListView {
-                    id: imagesList
-                    anchors.fill: parent
-                    visible: activeTab === "images" && !showLogDrawer
-                    spacing: 8
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    model: dockerWindow.filteredImages
-
-                    ScrollBar.vertical: ScrollBar {
-                        policy: imagesList.contentHeight > imagesList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-                    }
-
-                    // Empty placeholder
-                    Item {
-                        anchors.fill: parent
-                        visible: imagesList.count === 0 && !DockerService.loading
-
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 8
-
-                            Icon {
-                                name: "layers"
-                                size: 36
-                                color: Theme.accentViolet
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-
-                            Text {
-                                text: searchInput.text ? "No images matching '" + searchInput.text + "'" : "No images found"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: Theme.textMuted
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-                        }
-                    }
-
-                    delegate: Rectangle {
-                        id: imgCard
-                        required property var modelData
-                        required property int index
-
-                        width: imagesList.width - (imagesList.contentHeight > imagesList.height ? 10 : 0)
-                        implicitHeight: 70
-                        radius: 12
-                        color: ShellState.plasticEnabled ? "transparent" : (imgCardMouse.containsMouse ? Theme.bgHover : Theme.bgCard)
-                        border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                        LiquidGlassSurface {
-                            radius: 12
-                            visible: ShellState.plasticEnabled
-                            accentColor: imgCardMouse.containsMouse ? Theme.accentViolet : Theme.borderDim
-                            hovered: imgCardMouse.containsMouse
-                            showShadow: false
-                        }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 12
 
                             Rectangle {
-                                width: 36
-                                height: 36
-                                radius: 8
-                                color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.15)
-                                border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentViolet
-                                border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                LiquidGlassSurface {
-                                    radius: 8
-                                    visible: ShellState.plasticEnabled
-                                    accentColor: Theme.accentViolet
-                                    showShadow: false
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "IMG"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: Theme.accentViolet
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 3
+                                anchors.fill: parent
+                                radius: isSelected ? 18 : 14
+                                color: isSelected
+                                    ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.84)
+                                    : Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.62)
+                                border.color: isSelected
+                                    ? "#ffffff"
+                                    : (itemHover.containsMouse ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(1, 1, 1, 0.14))
+                                border.width: isSelected ? 1.8 : 1
+                                clip: true
 
                                 RowLayout {
-                                    spacing: 8
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 10
+
+                                    Rectangle {
+                                        width: 10
+                                        height: 10
+                                        radius: 5
+                                        color: arcItem.itemAccent
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: dockerWindow.isImagesMode
+                                                ? (`${modelData.repository}:${modelData.tag}`)
+                                                : (modelData.name || "Container")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: isSelected ? 13 : 12
+                                            font.bold: isSelected
+                                            color: isSelected ? "#ffffff" : Theme.textPrimary
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: dockerWindow.isImagesMode
+                                                ? (`${modelData.id} • ${modelData.size || ""}`)
+                                                : (modelData.image || "")
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            color: isSelected ? arcItem.itemAccent : Theme.textMuted
+                                            elide: Text.ElideRight
+                                        }
+                                    }
 
                                     Text {
-                                        text: imgCard.modelData.repository ?? ""
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 12
+                                        visible: !dockerWindow.isImagesMode && arcItem.isRunning
+                                        text: modelData.cpu_pct ? `${modelData.cpu_pct}` : "UP"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
                                         font.bold: true
-                                        color: Theme.textPrimary
-                                        elide: Text.ElideRight
+                                        color: Theme.accentEmerald
                                     }
-
-                                    Rectangle {
-                                        height: 16
-                                        implicitWidth: tagText.implicitWidth + 8
-                                        radius: 4
-                                        color: Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.15)
-
-                                        Text {
-                                            id: tagText
-                                            anchors.centerIn: parent
-                                            text: imgCard.modelData.tag ?? "latest"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: Theme.accentCyan
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        height: 16
-                                        implicitWidth: imgIdText.implicitWidth + 8
-                                        radius: 4
-                                        color: Theme.bgPill
-
-                                        Text {
-                                            id: imgIdText
-                                            anchors.centerIn: parent
-                                            text: imgCard.modelData.id ?? ""
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: Theme.textMuted
-                                        }
-                                    }
-                                }
-
-                                RowLayout {
-                                    spacing: 12
-
-                                    Text {
-                                        text: "Disk Size: " + (imgCard.modelData.size ?? "")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        color: Theme.textSecondary
-                                    }
-
-                                    Text {
-                                        text: "•  Created " + (imgCard.modelData.created ?? "")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        color: Theme.textMuted
-                                    }
-
-                                    Text {
-                                        text: imgCard.modelData.containers > 0 ? ("● In use by " + imgCard.modelData.containers + " container(s)") : "○ Unused"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
-                                        color: imgCard.modelData.containers > 0 ? Theme.accentEmerald : Theme.textMuted
-                                    }
-                                }
-                            }
-
-                            // Delete Image Button (Plastic Gem)
-                            Rectangle {
-                                width: 28
-                                height: 28
-                                radius: 7
-                                color: ShellState.plasticEnabled ? "transparent" : (imgDeleteMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                                border.color: ShellState.plasticEnabled ? "transparent" : (imgDeleteMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                                border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                LiquidGlassSurface {
-                                    radius: 7
-                                    visible: ShellState.plasticEnabled
-                                    accentColor: imgDeleteMouse.containsMouse ? Theme.accentRose : Theme.borderDim
-                                    hovered: imgDeleteMouse.containsMouse
-                                    pressed: imgDeleteMouse.pressed
-                                    showShadow: false
-                                }
-
-                                Icon {
-                                    anchors.centerIn: parent
-                                    name: "trash-2"
-                                    size: 12
-                                    color: imgDeleteMouse.containsMouse ? Theme.accentRose : Theme.textMuted
                                 }
 
                                 MouseArea {
-                                    id: imgDeleteMouse
+                                    id: itemHover
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        confirmDeleteTarget = imgCard.modelData.id;
-                                    }
+                                    onClicked: dockerWindow.selectedIndex = index
                                 }
                             }
-                        }
-
-                        // Inline Delete Confirmation
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 12
-                            visible: confirmDeleteTarget === imgCard.modelData.id
-                            color: Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.95)
-                            border.color: Theme.accentRose
-                            border.width: 1.5
-
-                            RowLayout {
-                                anchors.centerIn: parent
-                                spacing: 14
-
-                                Text {
-                                    text: "Remove image '" + imgCard.modelData.repository + ":" + imgCard.modelData.tag + "'?"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                Rectangle {
-                                    height: 26
-                                    implicitWidth: yesImgDeleteText.implicitWidth + 14
-                                    radius: 6
-                                    color: Theme.accentRose
-
-                                    Text {
-                                        id: yesImgDeleteText
-                                        anchors.centerIn: parent
-                                        text: "Yes, Delete"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: "#FFFFFF"
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            confirmDeleteTarget = "";
-                                            DockerService.removeImage(imgCard.modelData.id);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 26
-                                    implicitWidth: cancelImgDeleteText.implicitWidth + 14
-                                    radius: 6
-                                    color: Theme.bgPill
-                                    border.color: Theme.borderDim
-                                    border.width: 1
-
-                                    Text {
-                                        id: cancelImgDeleteText
-                                        anchors.centerIn: parent
-                                        text: "Cancel"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        color: Theme.textSecondary
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: confirmDeleteTarget = ""
-                                    }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: imgCardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.NoButton
                         }
                     }
                 }
 
-                // ── VIEW 3: In-Modal Log Drawer / Inspector ─────────────────
+                // ── RIGHT: Liquid Glass Live Container Inspector & Logs ─────
                 Rectangle {
-                    anchors.fill: parent
-                    visible: showLogDrawer
-                    radius: 12
-                    color: Theme.bgCard
-                    border.color: Theme.accentSky
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 22
+                    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.62) : Theme.bgModal
+                    border.color: Qt.rgba(1, 1, 1, 0.16)
                     border.width: 1
                     clip: true
 
+                    LiquidGlassSurface {
+                        radius: 22
+                        visible: ShellState.glassEnabled
+                        accentColor: Theme.accentSky
+                        showShadow: true
+                    }
+
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 10
+                        anchors.margins: 20
+                        spacing: 12
+                        visible: dockerWindow.selectedItem !== null
 
-                        // Log Drawer Header
+                        // Header + Action Buttons
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 10
 
-                            Rectangle {
-                                width: 28
-                                height: 28
-                                radius: 7
-                                color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "📑"
-                                    font.pixelSize: 12
-                                }
-                            }
-
                             ColumnLayout {
-                                spacing: 2
                                 Layout.fillWidth: true
-
+                                spacing: 2
                                 Text {
-                                    text: "CONTAINER LOGS: " + DockerService.activeLogContainer
+                                    Layout.fillWidth: true
+                                    text: dockerWindow.selectedItem
+                                        ? (dockerWindow.isImagesMode
+                                            ? `${dockerWindow.selectedItem.repository}:${dockerWindow.selectedItem.tag}`
+                                            : dockerWindow.selectedItem.name)
+                                        : ""
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 12
+                                    font.pixelSize: 16
                                     font.bold: true
                                     color: Theme.textPrimary
+                                    elide: Text.ElideRight
                                 }
-
                                 Text {
-                                    text: "Showing recent " + selectedLogLines + " lines"
+                                    Layout.fillWidth: true
+                                    text: dockerWindow.selectedItem
+                                        ? (dockerWindow.isImagesMode
+                                            ? `ID ${dockerWindow.selectedItem.id} • ${dockerWindow.selectedItem.size || ""}`
+                                            : `${dockerWindow.selectedItem.status || dockerWindow.selectedItem.state} • ${dockerWindow.selectedItem.image}`)
+                                        : ""
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 8
-                                    color: Theme.textMuted
+                                    font.pixelSize: 10
+                                    color: Theme.textSecondary
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            // Line limit selector (100 / 300 / 500)
+                            // Container Actions
                             RowLayout {
-                                spacing: 4
+                                visible: !dockerWindow.isImagesMode && dockerWindow.selectedItem !== null
+                                spacing: 6
 
-                                Repeater {
-                                    model: ["100", "250", "500"]
-
-                                    Rectangle {
-                                        required property string modelData
-                                        height: 24
-                                        implicitWidth: lineBtnText.implicitWidth + 12
-                                        radius: 6
-                                        color: ShellState.plasticEnabled ? "transparent" : (selectedLogLines === modelData ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.25) : Theme.bgPill)
-                                        border.color: ShellState.plasticEnabled ? "transparent" : (selectedLogLines === modelData ? Theme.accentSky : Theme.borderDim)
-                                        border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                        LiquidGlassSurface {
-                                            radius: 6
-                                            visible: ShellState.plasticEnabled && selectedLogLines === modelData
-                                            accentColor: Theme.accentSky
-                                            showShadow: false
-                                        }
-
-                                        Text {
-                                            id: lineBtnText
-                                            anchors.centerIn: parent
-                                            text: modelData + " lines"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: selectedLogLines === modelData ? Theme.accentSky : Theme.textMuted
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                selectedLogLines = modelData;
-                                                DockerService.fetchLogs(DockerService.activeLogContainer, selectedLogLines);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Copy All Button (Plastic Button)
-                            Rectangle {
-                                height: 26
-                                implicitWidth: copyLogsText.implicitWidth + 14
-                                radius: 6
-                                color: ShellState.plasticEnabled ? "transparent" : (copyLogsMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                border.color: ShellState.plasticEnabled ? "transparent" : Theme.borderDim
-                                border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                LiquidGlassSurface {
-                                    radius: 6
-                                    visible: ShellState.plasticEnabled && copyLogsMouse.containsMouse
-                                    accentColor: Theme.accentSky
-                                    hovered: copyLogsMouse.containsMouse
-                                    pressed: copyLogsMouse.pressed
-                                    showShadow: false
-                                }
-
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 5
-
-                                    Icon {
-                                        name: "copy"
-                                        size: 11
-                                        color: copyLogsMouse.containsMouse ? Theme.accentSky : Theme.textSecondary
-                                    }
-
+                                // Start / Stop
+                                Rectangle {
+                                    readonly property bool running: dockerWindow.selectedItem && dockerWindow.selectedItem.state === "running"
+                                    height: 28
+                                    radius: 14
+                                    implicitWidth: ssTxt.implicitWidth + 18
+                                    color: running ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.24) : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.24)
+                                    border.color: running ? Theme.accentRose : Theme.accentEmerald
+                                    border.width: 1
                                     Text {
-                                        id: copyLogsText
-                                        text: "Copy All"
+                                        id: ssTxt
+                                        anchors.centerIn: parent
+                                        text: parent.running ? "Stop" : "Start"
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        color: copyLogsMouse.containsMouse ? Theme.accentSky : Theme.textSecondary
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (parent.running) DockerService.stopContainer(dockerWindow.selectedItem.name);
+                                            else DockerService.startContainer(dockerWindow.selectedItem.name);
+                                        }
                                     }
                                 }
 
-                                MouseArea {
-                                    id: copyLogsMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        Quickshell.execDetached(["wl-copy", DockerService.logsContent]);
-                                        showCopiedToast("Logs copied to clipboard!");
+                                // Restart
+                                Rectangle {
+                                    height: 28
+                                    radius: 14
+                                    implicitWidth: rstTxt.implicitWidth + 16
+                                    color: Qt.rgba(255, 255, 255, 0.08)
+                                    border.color: Theme.borderDim
+                                    border.width: 1
+                                    Text { id: rstTxt; anchors.centerIn: parent; text: "Restart"; font.family: Theme.fontFamily; font.pixelSize: 11; color: Theme.textPrimary }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: DockerService.restartContainer(dockerWindow.selectedItem.name)
+                                    }
+                                }
+
+                                // Exec Shell
+                                Rectangle {
+                                    visible: dockerWindow.selectedItem && dockerWindow.selectedItem.state === "running"
+                                    height: 28
+                                    radius: 14
+                                    implicitWidth: shTxt.implicitWidth + 16
+                                    color: Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
+                                    border.color: Theme.accentSky
+                                    border.width: 1
+                                    Text { id: shTxt; anchors.centerIn: parent; text: "Shell"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.accentSky }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: DockerService.openTerminal(dockerWindow.selectedItem.name)
+                                    }
+                                }
+
+                                // Remove
+                                Rectangle {
+                                    height: 28
+                                    radius: 14
+                                    implicitWidth: rmTxt.implicitWidth + 14
+                                    color: Qt.rgba(255, 255, 255, 0.06)
+                                    border.color: Theme.borderDim
+                                    border.width: 1
+                                    Text { id: rmTxt; anchors.centerIn: parent; text: "Rm"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.accentRose }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: DockerService.removeContainer(dockerWindow.selectedItem.name)
                                     }
                                 }
                             }
 
-                            // Live Follow in Kitty Terminal Button (Plastic Button)
+                            // Remove Image
                             Rectangle {
-                                height: 26
-                                implicitWidth: liveLogsText.implicitWidth + 14
-                                radius: 6
-                                color: ShellState.plasticEnabled ? "transparent" : (liveLogsMouse.containsMouse ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.2) : Theme.bgPill)
-                                border.color: ShellState.plasticEnabled ? "transparent" : (liveLogsMouse.containsMouse ? Theme.accentViolet : Theme.borderDim)
-                                border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                LiquidGlassSurface {
-                                    radius: 6
-                                    visible: ShellState.plasticEnabled && liveLogsMouse.containsMouse
-                                    accentColor: Theme.accentViolet
-                                    hovered: liveLogsMouse.containsMouse
-                                    pressed: liveLogsMouse.pressed
-                                    showShadow: false
-                                }
-
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 5
-
-                                    Icon {
-                                        name: "terminal"
-                                        size: 11
-                                        color: liveLogsMouse.containsMouse ? Theme.accentViolet : Theme.textSecondary
-                                    }
-
-                                    Text {
-                                        id: liveLogsText
-                                        text: "Live Tail (CLI)"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        color: liveLogsMouse.containsMouse ? Theme.accentViolet : Theme.textSecondary
-                                    }
-                                }
-
+                                visible: dockerWindow.isImagesMode && dockerWindow.selectedItem !== null
+                                height: 28
+                                radius: 14
+                                implicitWidth: rmiTxt.implicitWidth + 18
+                                color: Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.22)
+                                border.color: Theme.accentRose
+                                border.width: 1
+                                Text { id: rmiTxt; anchors.centerIn: parent; text: "Remove Image"; font.family: Theme.fontFamily; font.pixelSize: 11; font.bold: true; color: Theme.textPrimary }
                                 MouseArea {
-                                    id: liveLogsMouse
                                     anchors.fill: parent
-                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: DockerService.openLiveLogs(DockerService.activeLogContainer)
-                                }
-                            }
-
-                            // Back / Close Drawer Button (Plastic Gem)
-                            Rectangle {
-                                width: 26
-                                height: 26
-                                radius: 6
-                                color: ShellState.plasticEnabled ? "transparent" : (backLogsMouse.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.2) : Theme.bgPill)
-                                border.color: ShellState.plasticEnabled ? "transparent" : (backLogsMouse.containsMouse ? Theme.accentRose : Theme.borderDim)
-                                border.width: ShellState.plasticEnabled ? 0 : 1
-
-                                LiquidGlassSurface {
-                                    radius: 6
-                                    visible: ShellState.plasticEnabled && backLogsMouse.containsMouse
-                                    accentColor: Theme.accentRose
-                                    hovered: backLogsMouse.containsMouse
-                                    pressed: backLogsMouse.pressed
-                                    showShadow: false
-                                }
-
-                                Icon {
-                                    anchors.centerIn: parent
-                                    name: "x"
-                                    size: 12
-                                    color: backLogsMouse.containsMouse ? Theme.accentRose : Theme.textMuted
-                                }
-
-                                MouseArea {
-                                    id: backLogsMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: showLogDrawer = false
+                                    onClicked: DockerService.removeImage(dockerWindow.selectedItem.id)
                                 }
                             }
                         }
 
-                        // Terminal Log Content Viewport
+                        // Stats Strip
+                        RowLayout {
+                            visible: !dockerWindow.isImagesMode && dockerWindow.selectedItem !== null
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Repeater {
+                                model: dockerWindow.selectedItem ? [
+                                    { k: "CPU",   v: dockerWindow.selectedItem.cpu_pct || "—" },
+                                    { k: "MEM",   v: dockerWindow.selectedItem.mem_usage || "—" },
+                                    { k: "PORTS", v: dockerWindow.selectedItem.ports || "none" }
+                                ] : []
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0, 0, 0, 0.30)
+                                    border.color: Theme.borderDim
+                                    border.width: 1
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        Text { text: modelData.k; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.textMuted }
+                                        Text { text: modelData.v; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textPrimary; elide: Text.ElideRight; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Live Logs Header
+                        RowLayout {
+                            visible: !dockerWindow.isImagesMode
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text {
+                                text: `LIVE LOGS (${dockerWindow.selectedLogLines} lines)`
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.accentSky
+                            }
+                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                height: 22
+                                radius: 11
+                                implicitWidth: refLogTxt.implicitWidth + 14
+                                color: Qt.rgba(255, 255, 255, 0.06)
+                                Text { id: refLogTxt; anchors.centerIn: parent; text: "Refresh Logs"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (dockerWindow.selectedItem) DockerService.fetchLogs(dockerWindow.selectedItem.name, dockerWindow.selectedLogLines)
+                                }
+                            }
+                            Rectangle {
+                                height: 22
+                                radius: 11
+                                implicitWidth: cpLogTxt.implicitWidth + 14
+                                color: Qt.rgba(255, 255, 255, 0.06)
+                                Text { id: cpLogTxt; anchors.centerIn: parent; text: "Copy"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Quickshell.execDetached(["wl-copy", DockerService.logsContent || ""])
+                                }
+                            }
+                            Rectangle {
+                                height: 22
+                                radius: 11
+                                implicitWidth: tailTxt.implicitWidth + 14
+                                color: Qt.rgba(255, 255, 255, 0.06)
+                                Text { id: tailTxt; anchors.centerIn: parent; text: "Tail in Kitty"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.accentSky }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (dockerWindow.selectedItem) DockerService.openLiveLogs(dockerWindow.selectedItem.name)
+                                }
+                            }
+                        }
+
+                        // Logs Body
                         Rectangle {
+                            visible: !dockerWindow.isImagesMode
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 8
-                            color: Theme.bgBase
+                            radius: 12
+                            color: Qt.rgba(0, 0, 0, 0.42)
                             border.color: Theme.borderDim
                             border.width: 1
                             clip: true
@@ -1952,76 +701,47 @@ PanelWindow {
                                 id: logFlick
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                contentWidth: Math.max(width, logText.implicitWidth)
-                                contentHeight: logText.implicitHeight
-                                boundsBehavior: Flickable.StopAtBounds
+                                contentWidth: width
+                                contentHeight: logEdit.implicitHeight
                                 clip: true
+                                boundsBehavior: Flickable.StopAtBounds
 
                                 ScrollBar.vertical: ScrollBar {
+                                    active: true
                                     policy: logFlick.contentHeight > logFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                                 }
 
-                                ScrollBar.horizontal: ScrollBar {
-                                    policy: logFlick.contentWidth > logFlick.width ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-                                }
-
-                                Text {
-                                    id: logText
-                                    text: DockerService.logsLoading ? "Loading container logs..." : (DockerService.logsContent || "No log output recorded.")
+                                TextEdit {
+                                    id: logEdit
+                                    width: logFlick.width - 8
+                                    text: DockerService.logsLoading ? "Fetching container logs..." : (DockerService.logsContent || "No logs output.")
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
-                                    color: DockerService.logsLoading ? Theme.textMuted : Theme.textSecondary
-                                    wrapMode: Text.NoWrap
+                                    color: Theme.textSecondary
+                                    wrapMode: TextEdit.Wrap
+                                    readOnly: true
+                                    selectByMouse: true
                                 }
                             }
                         }
-                    }
-                }
-            }
 
-            // ── Footer Bar ──────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                // Toast notification pill
-                Rectangle {
-                    visible: copiedNotificationText.length > 0
-                    height: 20
-                    implicitWidth: toastText.implicitWidth + 16
-                    radius: 10
-                    color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2)
-                    border.color: Theme.accentEmerald
-                    border.width: 1
-
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 5
-
-                        Icon {
-                            name: "check"
-                            size: 10
-                            color: Theme.accentEmerald
-                        }
-
-                        Text {
-                            id: toastText
-                            text: copiedNotificationText
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: Theme.accentEmerald
+                        // Image details placeholder
+                        Item {
+                            visible: dockerWindow.isImagesMode
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Text {
+                                anchors.centerIn: parent
+                                text: dockerWindow.selectedItem
+                                    ? `Repository: ${dockerWindow.selectedItem.repository}\nTag: ${dockerWindow.selectedItem.tag}\nID: ${dockerWindow.selectedItem.id}\nSize: ${dockerWindow.selectedItem.size || "—"}`
+                                    : ""
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                color: Theme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                            }
                         }
                     }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Text {
-                    text: "SUPER + D to toggle  •  ESC to close  •  Click ID to copy  •  CLI launches Kitty"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    color: Theme.textMuted
                 }
             }
         }

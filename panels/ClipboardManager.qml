@@ -25,393 +25,579 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.clipboardOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
+    property string typeFilter: "all" // "all" | "text" | "image"
+    property int selectedIndex: 0
+
+    readonly property var filteredItems: {
+        const list = ClipboardService.items || [];
+        if (typeFilter === "all") return list;
+        if (typeFilter === "image") return list.filter(i => i.type === "image");
+        return list.filter(i => i.type !== "image");
+    }
+
+    readonly property string detectedHexColor: {
+        if (ClipboardService.isImage) return "";
+        const t = (ClipboardService.previewText || "").trim();
+        if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(t)) return t;
+        return "";
+    }
+
     onVisibleChanged: {
         if (visible) {
             searchInput.text = "";
+            typeFilter = "all";
+            selectedIndex = 0;
+            ClipboardService.search("");
             ClipboardService.refresh();
-            Qt.callLater(() => {
-                searchInput.forceActiveFocus();
-            });
+            Qt.callLater(() => searchInput.forceActiveFocus());
         }
     }
 
-    // Backdrop click
+    onFilteredItemsChanged: {
+        if (filteredItems.length === 0) {
+            selectedIndex = 0;
+        } else if (selectedIndex >= filteredItems.length) {
+            selectedIndex = filteredItems.length - 1;
+            ClipboardService.selectItem(filteredItems[selectedIndex]);
+        } else {
+            ClipboardService.selectItem(filteredItems[selectedIndex]);
+        }
+    }
+
+    function moveSelection(delta) {
+        const len = filteredItems.length;
+        if (len <= 0) return;
+        selectedIndex = Math.max(0, Math.min(len - 1, selectedIndex + delta));
+        ClipboardService.selectItem(filteredItems[selectedIndex]);
+    }
+
+    function copySelected() {
+        if (filteredItems.length > 0 && selectedIndex >= 0 && selectedIndex < filteredItems.length) {
+            const item = filteredItems[selectedIndex];
+            if (item) ClipboardService.copyItem(item.id);
+        }
+    }
+
+    function deleteSelected() {
+        if (filteredItems.length > 0 && selectedIndex >= 0 && selectedIndex < filteredItems.length) {
+            const item = filteredItems[selectedIndex];
+            if (item) ClipboardService.deleteItem(item.id, item.text);
+        }
+    }
+
+    // Backdrop dimmer
     MouseArea {
         anchors.fill: parent
         onClicked: ShellState.clipboardOpen = false
-
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.70
+            opacity: clipWindow.visible ? 0.62 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 
-    // Modal Card
-    Rectangle {
-        id: card
-        width: 820
-        height: 560
-        anchors.centerIn: parent
-        radius: Theme.cardRadius
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
-
-        LiquidGlassSurface {
-            radius: Theme.cardRadius
-            visible: ShellState.glassEnabled
-            accentColor: Theme.accentViolet
-            showShadow: true
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {}
-        }
+    // ── Floating Stage ──────────────────────────────────────────────────────
+    Item {
+        id: stageRoot
+        anchors.fill: parent
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 1020)
+            spacing: 18
 
-            // Search & Header Bar
+            // ── Floating Top Filter & Search Pill ───────────────────────────
             Rectangle {
-                Layout.fillWidth: true
-                height: 46
-                radius: 10
-                color: ShellState.plasticEnabled ? "transparent" : Theme.bgBase
-                border.color: ShellState.plasticEnabled ? "transparent" : (searchInput.activeFocus ? Theme.accentCyan : Theme.borderDim)
-                border.width: ShellState.plasticEnabled ? 0 : 1
+                Layout.alignment: Qt.AlignHCenter
+                height: 44
+                radius: 22
+                implicitWidth: Math.min(parent.width, topBarRow.implicitWidth + 24)
+                color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.68) : Theme.bgModal
+                border.color: Qt.rgba(1, 1, 1, 0.16)
+                border.width: 1
 
                 LiquidGlassSurface {
-                    radius: 10
-                    visible: ShellState.plasticEnabled
-                    accentColor: searchInput.activeFocus ? Theme.accentCyan : Theme.borderDim
-                    showShadow: false
+                    radius: 22
+                    visible: ShellState.glassEnabled
+                    accentColor: Theme.accentViolet
+                    showShadow: true
                 }
 
                 RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 14
-                    spacing: 10
+                    id: topBarRow
+                    anchors.centerIn: parent
+                    spacing: 8
 
                     Icon {
                         name: "copy"
                         size: 14
-                        color: Theme.accentCyan
+                        color: Theme.accentViolet
+                        Layout.leftMargin: 4
                     }
 
-                    TextInput {
-                        id: searchInput
-                        Layout.fillWidth: true
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 13
-                        color: Theme.textPrimary
-                        selectByMouse: true
-                        clip: true
+                    // Filter Pills
+                    Repeater {
+                        model: [
+                            { id: "all",   label: "All" },
+                            { id: "text",  label: "Text" },
+                            { id: "image", label: "Images" }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool active: clipWindow.typeFilter === modelData.id
+                            height: 28
+                            radius: 14
+                            implicitWidth: fLbl.implicitWidth + 18
+                            color: active ? Qt.rgba(1, 1, 1, 0.16) : (fHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                            border.color: active ? Qt.rgba(1, 1, 1, 0.75) : "transparent"
+                            border.width: active ? 1.5 : 0
 
-                        Text {
-                            text: "Search clipboard history (text, code, images, links)..."
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 13
-                            color: Theme.textMuted
-                            visible: !searchInput.text && !searchInput.activeFocus
-                        }
-
-                        onTextChanged: {
-                            ClipboardService.search(searchInput.text);
-                            clipList.currentIndex = 0;
-                            if (ClipboardService.items.length > 0) {
-                                ClipboardService.selectItem(ClipboardService.items[0]);
+                            Text {
+                                id: fLbl
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: active
+                                color: active ? Theme.textPrimary : Theme.textSecondary
                             }
-                        }
-
-                        Keys.onEscapePressed: {
-                            ShellState.clipboardOpen = false;
-                        }
-
-                        Keys.onDownPressed: {
-                            clipList.incrementCurrentIndex();
-                            if (clipList.currentIndex >= 0 && clipList.currentIndex < ClipboardService.items.length) {
-                                ClipboardService.selectItem(ClipboardService.items[clipList.currentIndex]);
-                            }
-                        }
-
-                        Keys.onUpPressed: {
-                            clipList.decrementCurrentIndex();
-                            if (clipList.currentIndex >= 0 && clipList.currentIndex < ClipboardService.items.length) {
-                                ClipboardService.selectItem(ClipboardService.items[clipList.currentIndex]);
-                            }
-                        }
-
-                        Keys.onReturnPressed: {
-                            if (ClipboardService.items.length > 0 && clipList.currentIndex >= 0) {
-                                const selected = ClipboardService.items[clipList.currentIndex];
-                                if (selected) ClipboardService.copyItem(selected.id);
-                            }
-                        }
-
-                        Keys.onDeletePressed: {
-                            if (ClipboardService.items.length > 0 && clipList.currentIndex >= 0) {
-                                const selected = ClipboardService.items[clipList.currentIndex];
-                                if (selected) ClipboardService.deleteItem(selected.id, selected.text);
+                            MouseArea {
+                                id: fHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    clipWindow.typeFilter = modelData.id;
+                                    clipWindow.selectedIndex = 0;
+                                }
                             }
                         }
                     }
 
-                    // Count Badge
+                    Rectangle { width: 1; height: 18; color: Qt.rgba(1, 1, 1, 0.16) }
+
+                    // Search Input
                     Rectangle {
-                        height: 22
-                        implicitWidth: countText.implicitWidth + 12
-                        radius: 11
-                        color: Theme.bgPill
+                        width: 240
+                        height: 28
+                        radius: 14
+                        color: Qt.rgba(0, 0, 0, 0.35)
+                        border.color: searchInput.activeFocus ? Theme.accentViolet : Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+                            Text { text: "󰍉"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.textMuted }
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                clip: true
+                                onTextChanged: {
+                                    ClipboardService.search(text);
+                                    clipWindow.selectedIndex = 0;
+                                    if (clipWindow.filteredItems.length > 0) {
+                                        ClipboardService.selectItem(clipWindow.filteredItems[0]);
+                                    }
+                                }
+                                Keys.onDownPressed: clipWindow.moveSelection(1)
+                                Keys.onUpPressed: clipWindow.moveSelection(-1)
+                                Keys.onReturnPressed: clipWindow.copySelected()
+                                Keys.onDeletePressed: clipWindow.deleteSelected()
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_PageDown) {
+                                        event.accepted = true;
+                                        clipWindow.moveSelection(5);
+                                    } else if (event.key === Qt.Key_PageUp) {
+                                        event.accepted = true;
+                                        clipWindow.moveSelection(-5);
+                                    }
+                                }
+                                Keys.onEscapePressed: {
+                                    if (text !== "") text = "";
+                                    else ShellState.clipboardOpen = false;
+                                }
+                                Text {
+                                    anchors.fill: parent
+                                    text: "Search clips..."
+                                    color: Theme.textMuted
+                                    font: parent.font
+                                    visible: parent.text === ""
+                                }
+                            }
+                        }
+                    }
+
+                    // Count badge
+                    Text {
+                        text: `${clipWindow.filteredItems.length}`
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: Theme.textMuted
+                        Layout.leftMargin: 2
+                        Layout.rightMargin: 2
+                    }
+
+                    // Wipe All button
+                    Rectangle {
+                        height: 26
+                        radius: 13
+                        implicitWidth: wipeTxt.implicitWidth + 14
+                        color: wipeHover.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.28) : Qt.rgba(255, 255, 255, 0.06)
+                        border.color: wipeHover.containsMouse ? Theme.accentRose : "transparent"
+                        border.width: 1
                         Text {
-                            id: countText
+                            id: wipeTxt
                             anchors.centerIn: parent
-                            text: ClipboardService.items.length + " clips"
+                            text: "Clear"
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            color: Theme.textMuted
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: wipeHover.containsMouse ? Theme.accentRose : Theme.textMuted
+                        }
+                        MouseArea {
+                            id: wipeHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ClipboardService.clearAll()
+                        }
+                    }
+
+                    // Close X
+                    Rectangle {
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: closeHover.containsMouse ? Qt.rgba(1, 0.35, 0.35, 0.28) : "transparent"
+                        Text { anchors.centerIn: parent; text: "✕"; font.pixelSize: 11; color: Theme.textSecondary }
+                        MouseArea {
+                            id: closeHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.clipboardOpen = false
                         }
                     }
                 }
             }
 
-            // Split View: List on Left, Preview on Right
+            // ── Main Split: Left Vertical Curved-Arc Carousel + Right Preview ──
             RowLayout {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 12
+                Layout.preferredHeight: 540
+                spacing: 24
 
-                // Left Column: Items List
-                Rectangle {
-                    Layout.preferredWidth: 390
+                // ── LEFT: Vertical Curved-Arc Carousel ──────────────────────
+                Item {
+                    id: arcViewport
+                    Layout.preferredWidth: 430
                     Layout.fillHeight: true
-                    radius: 10
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
                     clip: true
 
-                    ListView {
-                        id: clipList
+                    // Mouse wheel scrolling on the arc
+                    MouseArea {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        model: ClipboardService.items
-                        spacing: 4
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        delegate: Rectangle {
-                            id: itemDelegate
-                            width: clipList.width
-                            height: 52
-                            radius: 8
-                            readonly property bool isCurrent: clipList.currentIndex === index || ClipboardService.selectedId === modelData.id
-                            color: ShellState.plasticEnabled
-                                ? "transparent"
-                                : (isCurrent ? Theme.bgActive : (itemMouse.containsMouse ? Theme.bgHover : "transparent"))
-
-                            LiquidGlassSurface {
-                                radius: 8
-                                visible: ShellState.plasticEnabled && (itemDelegate.isCurrent || itemMouse.containsMouse)
-                                accentColor: itemDelegate.isCurrent ? Theme.accentViolet : Theme.accentCyan
-                                hovered: itemMouse.containsMouse
-                                pressed: itemMouse.pressed
-                                showShadow: false
-                            }
-
-                            Behavior on color { ColorAnimation { duration: 100 } }
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 9
-
-                                // Thumbnail / Icon Container
-                                Rectangle {
-                                    width: 34
-                                    height: 34
-                                    radius: 6
-                                    color: Theme.bgPill
-                                    border.color: Theme.borderDim
-                                    border.width: 1
-                                    clip: true
-
-                                    // Real thumbnail image if type === "image"
-                                    Image {
-                                        anchors.fill: parent
-                                        source: modelData.type === "image" && modelData.thumb ? ("file://" + modelData.thumb) : ""
-                                        fillMode: Image.PreserveAspectCrop
-                                        visible: modelData.type === "image" && modelData.thumb && modelData.thumb.length > 0
-                                        asynchronous: true
-                                        cache: true
-                                    }
-
-                                    // Icon vector fallback for text/code/urls
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        name: modelData.type === "url" ? "link" : (modelData.type === "code" ? "code" : (modelData.type === "image" ? "image" : "file-text"))
-                                        size: 13
-                                        color: modelData.pinned ? Theme.accentAmber : Theme.textSecondary
-                                        visible: modelData.type !== "image" || !modelData.thumb
-                                    }
-                                }
-
-                                // Snippet & Meta
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.type === "image" ? "Image (" + (modelData.meta || "PNG") + ")" : modelData.text
-                                        font.family: modelData.type === "code" ? Theme.fontMono : Theme.fontFamily
-                                        font.pixelSize: 11
-                                        font.bold: modelData.type === "image"
-                                        color: itemDelegate.isCurrent ? Theme.accentSky : Theme.textPrimary
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 1
-                                    }
-
-                                    Text {
-                                        text: "#" + modelData.id + " • " + (modelData.meta || modelData.type.toUpperCase())
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        color: itemDelegate.isCurrent ? Theme.accentCyan : Theme.textMuted
-                                    }
-                                }
-
-                                // Delete Button on hover
-                                Rectangle {
-                                    width: 20
-                                    height: 20
-                                    radius: 10
-                                    visible: itemMouse.containsMouse
-                                    color: delMouse.containsMouse ? Theme.accentRose : "transparent"
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "✕"
-                                        font.pixelSize: 10
-                                        color: delMouse.containsMouse ? "#FFFFFF" : Theme.textMuted
-                                    }
-
-                                    MouseArea {
-                                        id: delMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            ClipboardService.deleteItem(modelData.id, modelData.text);
-                                        }
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                id: itemMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    clipList.currentIndex = index;
-                                    ClipboardService.selectItem(modelData);
-                                }
-                                onDoubleClicked: {
-                                    ClipboardService.copyItem(modelData.id);
-                                }
-                            }
-                        }
-
-                        // Empty State
-                        Text {
-                            anchors.centerIn: parent
-                            text: "No clipboard items found"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            color: Theme.textMuted
-                            visible: ClipboardService.items.length === 0
+                        acceptedButtons: Qt.NoButton
+                        onWheel: wheel => {
+                            if (wheel.angleDelta.y < 0) clipWindow.moveSelection(1);
+                            else if (wheel.angleDelta.y > 0) clipWindow.moveSelection(-1);
                         }
                     }
-                }
 
-                // Right Column: Live Decoded Preview (Image or Text)
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 10
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
-                    border.width: 1
-                    clip: true
+                    Text {
+                        anchors.centerIn: parent
+                        visible: clipWindow.filteredItems.length === 0
+                        text: "No clipboard items"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 14
+                        color: Theme.textMuted
+                    }
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 8
+                    Repeater {
+                        model: clipWindow.filteredItems
+                        delegate: Item {
+                            id: arcItem
+                            required property var modelData
+                            required property int index
 
-                        // Preview Header
-                        RowLayout {
-                            Layout.fillWidth: true
+                            readonly property int diff: index - clipWindow.selectedIndex
+                            readonly property int absDiff: Math.abs(diff)
+                            readonly property bool isSelected: diff === 0
+                            readonly property bool isImg: modelData.type === "image"
 
-                            Text {
-                                text: ClipboardService.isImage ? "🖼 IMAGE PREVIEW" : "📄 TEXT PREVIEW"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.accentCyan
-                            }
+                            // Smooth circular arc math (bulges outward toward the right preview pane!)
+                            readonly property real angleRad: Math.max(-1.25, Math.min(1.25, diff * 0.28))
+                            readonly property real arcRadius: 210
+                            readonly property real cardW: isSelected ? 344 : 310
+                            readonly property real cardH: isSelected ? 76 : 62
+                            readonly property real centerY: (arcViewport.height - cardH) / 2
 
-                            Text {
-                                text: ClipboardService.selectedItem ? (" • #" + ClipboardService.selectedItem.id + " • " + (ClipboardService.selectedItem.meta || "")) : ""
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                color: Theme.textMuted
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
+                            // Visible window of +/- 4 items around selectedIndex (no edge overlap)
+                            visible: absDiff <= 4
 
-                            // Quick Copy Button
+                            width: cardW
+                            height: cardH
+                            x: 10 + (Math.cos(angleRad) * arcRadius - (arcRadius - 54))
+                            y: centerY + (diff * 73 - (diff === 0 ? 0 : (diff > 0 ? 1 : -1) * (absDiff * (absDiff - 1) * 3.5)))
+                            z: 30 - absDiff
+
+                            scale: isSelected ? 1.0 : Math.max(0.76, 1.0 - absDiff * 0.065)
+                            opacity: isSelected ? 1.0 : Math.max(0.14, 0.92 - absDiff * 0.19)
+
+                            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                            // Subtle glow behind active arc card
                             Rectangle {
-                                height: 26
-                                implicitWidth: copyRow.implicitWidth + 14
-                                radius: 6
-                                color: copyMouse.containsMouse ? Theme.accentViolet : Theme.bgPill
-                                border.color: Theme.borderDim
-                                border.width: 1
+                                anchors.centerIn: parent
+                                width: parent.width + 10
+                                height: parent.height + 10
+                                radius: 22
+                                visible: isSelected
+                                color: Theme.accentViolet
+                                opacity: 0.16
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: isSelected ? 18 : 14
+                                color: isSelected
+                                    ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.84)
+                                    : Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.62)
+                                border.color: isSelected
+                                    ? "#ffffff"
+                                    : (itemHover.containsMouse ? Qt.rgba(1, 1, 1, 0.36) : Qt.rgba(1, 1, 1, 0.14))
+                                border.width: isSelected ? 1.8 : 1
+                                clip: true
 
                                 RowLayout {
-                                    id: copyRow
-                                    anchors.centerIn: parent
-                                    spacing: 5
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 10
 
-                                    Text {
-                                        text: "⎘"
-                                        font.pixelSize: 12
-                                        color: copyMouse.containsMouse ? Theme.textOnAccent : Theme.accentViolet
+                                    // Left icon or mini thumbnail
+                                    Rectangle {
+                                        width: isSelected ? 44 : 36
+                                        height: isSelected ? 44 : 36
+                                        radius: 10
+                                        color: arcItem.isImg
+                                            ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.18)
+                                            : Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.18)
+                                        border.color: arcItem.isImg
+                                            ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.4)
+                                            : Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.4)
+                                        border.width: 1
+                                        clip: true
+
+                                        Image {
+                                            anchors.fill: parent
+                                            visible: arcItem.isImg && Boolean(modelData.thumb)
+                                            source: modelData.thumb ? ("file://" + modelData.thumb) : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                        }
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            visible: !arcItem.isImg || !modelData.thumb
+                                            name: arcItem.isImg ? "image" : "file-text"
+                                            size: isSelected ? 17 : 14
+                                            color: arcItem.isImg ? Theme.accentAmber : Theme.accentViolet
+                                        }
                                     }
-                                    Text {
-                                        text: ClipboardService.isImage ? "Paste Image" : "Paste"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: copyMouse.containsMouse ? Theme.textOnAccent : Theme.textPrimary
+
+                                    // Snippet + Meta
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: arcItem.isImg
+                                                ? (modelData.meta || "Image Clip")
+                                                : ((modelData.text || "").replace(/\s+/g, " ").trim() || "(Empty)")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: isSelected ? 13 : 12
+                                            font.bold: isSelected
+                                            color: isSelected ? "#ffffff" : Theme.textPrimary
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: `#${modelData.id} • ${arcItem.isImg ? "IMAGE" : "TEXT"}`
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            color: isSelected ? Theme.accentViolet : Theme.textMuted
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    // Quick Paste badge on selected
+                                    Rectangle {
+                                        visible: isSelected
+                                        height: 24
+                                        radius: 12
+                                        implicitWidth: pasteLbl.implicitWidth + 14
+                                        color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.25)
+                                        border.color: Theme.accentViolet
+                                        border.width: 1
+                                        Text {
+                                            id: pasteLbl
+                                            anchors.centerIn: parent
+                                            text: "↵ Copy"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: "#ffffff"
+                                        }
                                     }
                                 }
 
                                 MouseArea {
-                                    id: copyMouse
+                                    id: itemHover
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        if (ClipboardService.selectedId) {
-                                            ClipboardService.copyItem(ClipboardService.selectedId);
+                                        if (isSelected) {
+                                            ClipboardService.copyItem(modelData.id);
+                                        } else {
+                                            clipWindow.selectedIndex = index;
+                                            ClipboardService.selectItem(modelData);
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── RIGHT: Liquid Glass Live Preview Pane ───────────────────
+                Rectangle {
+                    id: previewCard
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 22
+                    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.62) : Theme.bgModal
+                    border.color: Qt.rgba(1, 1, 1, 0.16)
+                    border.width: 1
+                    clip: true
+
+                    LiquidGlassSurface {
+                        radius: 22
+                        visible: ShellState.glassEnabled
+                        accentColor: Theme.accentViolet
+                        showShadow: true
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 20
+                        spacing: 14
+
+                        // Preview Header
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Rectangle {
+                                width: 34
+                                height: 34
+                                radius: 10
+                                color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.18)
+                                border.color: Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.4)
+                                border.width: 1
+                                Icon {
+                                    anchors.centerIn: parent
+                                    name: ClipboardService.isImage ? "image" : "file-text"
+                                    size: 16
+                                    color: Theme.accentViolet
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text {
+                                    text: ClipboardService.isImage
+                                        ? "IMAGE PREVIEW"
+                                        : (clipWindow.detectedHexColor !== "" ? "COLOR SWATCH" : "CLIPBOARD PREVIEW")
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: Theme.accentViolet
+                                }
+                                Text {
+                                    text: ClipboardService.selectedItem
+                                        ? (`#${ClipboardService.selectedItem.id}` + (ClipboardService.selectedItem.meta ? ` • ${ClipboardService.selectedItem.meta}` : ""))
+                                        : "Select a clip from the arc"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            // Delete button
+                            Rectangle {
+                                visible: ClipboardService.selectedItem !== null
+                                height: 30
+                                radius: 15
+                                implicitWidth: delBtnTxt.implicitWidth + 18
+                                color: delHover.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.28) : Qt.rgba(255, 255, 255, 0.06)
+                                border.color: delHover.containsMouse ? Theme.accentRose : Theme.borderDim
+                                border.width: 1
+                                Text {
+                                    id: delBtnTxt
+                                    anchors.centerIn: parent
+                                    text: "Delete"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: delHover.containsMouse ? Theme.accentRose : Theme.textSecondary
+                                }
+                                MouseArea {
+                                    id: delHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: clipWindow.deleteSelected()
+                                }
+                            }
+
+                            // Copy button
+                            Rectangle {
+                                visible: ClipboardService.selectedItem !== null
+                                height: 30
+                                radius: 15
+                                implicitWidth: copyBtnTxt.implicitWidth + 22
+                                color: Theme.accentViolet
+                                Text {
+                                    id: copyBtnTxt
+                                    anchors.centerIn: parent
+                                    text: ClipboardService.isImage ? "Copy Image" : "Copy Text"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: "#071018"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: clipWindow.copySelected()
                                 }
                             }
                         }
@@ -420,123 +606,101 @@ PanelWindow {
                         Rectangle {
                             Layout.fillWidth: true
                             height: 1
-                            color: Theme.borderDim
+                            color: Qt.rgba(1, 1, 1, 0.10)
                         }
 
-                        // --- IMAGE PREVIEW VIEWPORT ---
-                        Rectangle {
+                        // Preview Body
+                        Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 8
-                            color: Theme.bgSurface
-                            border.color: Theme.borderDim
-                            border.width: 1
-                            clip: true
-                            visible: ClipboardService.isImage
 
-                            Image {
-                                id: fullImagePreview
+                            // 1. Image Preview
+                            Item {
                                 anchors.fill: parent
-                                anchors.margins: 10
-                                source: ClipboardService.isImage ? ClipboardService.previewImagePath : ""
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                cache: false
+                                visible: ClipboardService.isImage
+
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    source: ClipboardService.isImage ? ClipboardService.previewImagePath : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: true
+                                    asynchronous: true
+                                }
                             }
 
-                            // Image dimensions badge
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.right: parent.right
-                                anchors.margins: 10
-                                height: 22
-                                implicitWidth: imgDimText.implicitWidth + 12
-                                radius: 6
-                                color: Qt.rgba(0, 0, 0, 0.75)
-                                border.color: Theme.borderDim
-                                border.width: 1
-                                visible: ClipboardService.selectedItem && ClipboardService.selectedItem.meta
+                            // 2. Color Swatch Preview (when clip is a hex color)
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                visible: !ClipboardService.isImage && clipWindow.detectedHexColor !== ""
+                                spacing: 14
 
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    width: 140
+                                    height: 140
+                                    radius: 28
+                                    color: clipWindow.detectedHexColor || "#000000"
+                                    border.color: Qt.rgba(1, 1, 1, 0.35)
+                                    border.width: 2
+                                }
                                 Text {
-                                    id: imgDimText
-                                    anchors.centerIn: parent
-                                    text: ClipboardService.selectedItem ? ClipboardService.selectedItem.meta : ""
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: clipWindow.detectedHexColor.toUpperCase()
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    color: Theme.accentSky
+                                    font.pixelSize: 22
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                            }
+
+                            // 3. Text / Code Preview
+                            Flickable {
+                                id: textPreviewFlick
+                                anchors.fill: parent
+                                visible: !ClipboardService.isImage && clipWindow.detectedHexColor === ""
+                                contentWidth: width
+                                contentHeight: previewEdit.implicitHeight
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+
+                                ScrollBar.vertical: ScrollBar {
+                                    active: true
+                                    policy: textPreviewFlick.contentHeight > textPreviewFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                                }
+
+                                TextEdit {
+                                    id: previewEdit
+                                    width: textPreviewFlick.width - 10
+                                    text: ClipboardService.previewText || ""
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                    color: Theme.textPrimary
+                                    wrapMode: TextEdit.Wrap
+                                    readOnly: true
+                                    selectByMouse: true
                                 }
                             }
                         }
 
-                        // --- TEXT PREVIEW VIEWPORT ---
-                        ScrollView {
+                        // Footer stats
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            visible: !ClipboardService.isImage
-
-                            TextArea {
-                                id: previewText
-                                text: ClipboardService.previewText || "Select an item to view preview"
+                            Text {
+                                visible: !ClipboardService.isImage && ClipboardService.previewText.length > 0
+                                text: `${ClipboardService.previewText.length} chars • ${ClipboardService.previewText.split("\n").length} lines`
                                 font.family: Theme.fontMono
-                                font.pixelSize: 11
-                                color: ClipboardService.previewText ? Theme.textPrimary : Theme.textMuted
-                                wrapMode: Text.WrapAnywhere
-                                readOnly: true
-                                background: null
-                                selectByMouse: true
+                                font.pixelSize: 10
+                                color: Theme.textMuted
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: "↑↓ / Wheel Scroll Arc  •  ↵ Copy  •  Del Remove  •  Esc Close"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.textMuted
                             }
                         }
-                    }
-                }
-            }
-
-            // Bottom Footer Bar
-            RowLayout {
-                Layout.fillWidth: true
-
-                Text {
-                    text: "<Enter> Paste • <Del> Delete • <Esc> Close • <Double-Click> Paste"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 9
-                    color: Theme.textMuted
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // Clear History Button
-                Rectangle {
-                    height: 24
-                    implicitWidth: clearRow.implicitWidth + 12
-                    radius: 6
-                    color: clearMouse.containsMouse ? Theme.accentRose : Theme.bgPill
-                    border.color: Theme.borderDim
-                    border.width: 1
-
-                    RowLayout {
-                        id: clearRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Icon {
-                            name: "trash-2"
-                            size: 11
-                            color: clearMouse.containsMouse ? "#FFFFFF" : Theme.accentRose
-                        }
-                        Text {
-                            text: "Clear All"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            color: clearMouse.containsMouse ? "#FFFFFF" : Theme.textMuted
-                        }
-                    }
-
-                    MouseArea {
-                        id: clearMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ClipboardService.clearAll()
                     }
                 }
             }

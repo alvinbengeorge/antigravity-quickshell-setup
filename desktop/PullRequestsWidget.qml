@@ -11,6 +11,7 @@ DraggableWidget {
 
     widgetKey: "pullRequests"
     cardWidth: 360
+    fixedHeight: 260
     cardPadding: 12
     cardRadius: 16
     accentColor: Theme.accentViolet
@@ -23,6 +24,7 @@ DraggableWidget {
     ColumnLayout {
         id: contentCol
         width: parent.width
+        height: parent.height
         spacing: 8
 
             // Header Section
@@ -164,50 +166,52 @@ DraggableWidget {
                 color: Theme.borderDim
             }
 
-            // Empty State
+            // Static-height Body (Empty State or Scrollable PR List)
             Item {
-                visible: GithubService.count === 0 && !GithubService.loading
+                id: prBodySlot
                 Layout.fillWidth: true
-                Layout.preferredHeight: visible ? 70 : 0
-                implicitHeight: visible ? 70 : 0
+                Layout.fillHeight: true
 
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 4
+                // Empty State
+                Item {
+                    visible: GithubService.count === 0 && !GithubService.loading
+                    anchors.fill: parent
 
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "✓"
-                        font.pixelSize: 18
-                        color: Theme.accentEmerald
-                    }
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 4
 
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "All Caught Up"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: Theme.textPrimary
-                    }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "✓"
+                            font.pixelSize: 18
+                            color: Theme.accentEmerald
+                        }
 
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "No open pull requests"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        color: Theme.textMuted
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "All Caught Up"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: true
+                            color: Theme.textPrimary
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "No open pull requests"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            color: Theme.textMuted
+                        }
                     }
                 }
-            }
 
-            // PR Scrollable List Container (compact, max height 250px)
-            Item {
-                id: prListContainer
-                visible: GithubService.count > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: visible ? Math.min(190, GithubService.prs.length * 48) : 0
-                implicitHeight: Layout.preferredHeight
+                // PR Scrollable List Container
+                Item {
+                    id: prListContainer
+                    visible: GithubService.count > 0
+                    anchors.fill: parent
 
                 ListView {
                     id: prList
@@ -385,6 +389,7 @@ DraggableWidget {
                         }
                     }
                 }
+            }
             }
 
             // Footer Section

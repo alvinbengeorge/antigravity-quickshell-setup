@@ -11,7 +11,14 @@ Rectangle {
 
     property bool micActive: false
     readonly property bool timedDndActive: NotificationService.dnd && NotificationService.dndRemainingMinutes > 0
-    readonly property bool shouldShow: micActive || timedDndActive
+    readonly property bool timerActive: ShellState.focusTimerRunning && ShellState.focusTimerRemainingSec > 0
+    readonly property bool shouldShow: micActive || timedDndActive || timerActive
+
+    function formatTimer(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m}:${s < 10 ? "0" + s : s}`;
+    }
 
     visible: shouldShow
     height: 36
@@ -31,7 +38,7 @@ Rectangle {
     Process {
         id: micCheckProc
         running: false
-        command: ["sh", "-c", "pactl list short source-outputs 2>/dev/null | grep -v 'cava\\|easyeffects' | head -n 1"]
+        command: ["sh", "-c", "pactl list source-outputs 2>/dev/null | grep -E 'application\\.name|node\\.name' | grep -viE 'parec|cava|easyeffects' | head -n 1"]
         stdout: StdioCollector {
             onStreamFinished: {
                 focusPill.micActive = text.trim().length > 0;
@@ -95,6 +102,25 @@ Rectangle {
                 font.pixelSize: 10
                 font.bold: true
                 color: Theme.accentAmber
+            }
+        }
+
+        // Focus Timer Countdown
+        RowLayout {
+            visible: focusPill.timerActive
+            spacing: 4
+            Text {
+                text: "󱎫"
+                font.family: Theme.fontMono
+                font.pixelSize: 12
+                color: Theme.accentCyan
+            }
+            Text {
+                text: focusPill.formatTimer(ShellState.focusTimerRemainingSec)
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: Theme.accentCyan
             }
         }
     }

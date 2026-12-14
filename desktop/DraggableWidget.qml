@@ -9,6 +9,7 @@ Item {
     required property string widgetKey
     required property Item boardItem
     property real cardWidth: 360
+    property real fixedHeight: 0
     property real cardPadding: 14
     property real cardRadius: 18
     property color accentColor: Theme.accentCyan
@@ -88,7 +89,7 @@ Item {
     Rectangle {
         id: mainCard
         width: root.cardWidth
-        implicitHeight: gripBar.height + Math.max(40, innerSlot.implicitHeight) + root.cardPadding + 4
+        implicitHeight: root.fixedHeight > 0 ? root.fixedHeight : (gripBar.height + Math.max(40, innerSlot.implicitHeight) + root.cardPadding + 4)
         height: implicitHeight
         radius: root.cardRadius
 
@@ -174,7 +175,7 @@ Item {
             anchors.rightMargin: root.cardPadding
             anchors.topMargin: 2
             implicitHeight: children.length > 0 ? children[0].implicitHeight : 0
-            height: implicitHeight
+            height: root.fixedHeight > 0 ? Math.max(40, root.fixedHeight - gripBar.height - root.cardPadding - 4) : implicitHeight
             z: 1
         }
     }

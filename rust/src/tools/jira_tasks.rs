@@ -305,15 +305,15 @@ fn fetch_jira_data(jira_url: &str, username: &str, token: &str) -> Result<Value,
         &auth_header,
         "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
         100,
-        3,
+        10,
     );
 
     let done_issues = query_jql(
         jira_url,
         &auth_header,
         "assignee = currentUser() AND statusCategory = Done ORDER BY updated DESC",
-        50,
-        1,
+        100,
+        10,
     );
 
     raw_issues.extend(done_issues);

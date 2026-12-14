@@ -11,6 +11,7 @@ DraggableWidget {
 
     widgetKey: "clock"
     cardWidth: 360
+    fixedHeight: 540
     cardPadding: 18
     cardRadius: 20
     accentColor: Theme.accentCyan
@@ -95,6 +96,7 @@ DraggableWidget {
     ColumnLayout {
         id: contentCol
         width: parent.width
+        height: parent.height
         spacing: 14
 
             // Top Status & Action Bar
@@ -559,6 +561,7 @@ DraggableWidget {
             ColumnLayout {
                 id: scheduleCol
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 spacing: 8
 
                 // Header Row
@@ -634,11 +637,11 @@ DraggableWidget {
                     }
                 }
 
-                // Today's Events List (scrollable when > 4 events)
+                // Today's Events List (scrollable inside static widget height)
                 Flickable {
                     id: todayEventsFlickable
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(todayEventsCol.implicitHeight, 225)
+                    Layout.fillHeight: true
                     contentWidth: width
                     contentHeight: todayEventsCol.implicitHeight
                     clip: true
@@ -646,7 +649,7 @@ DraggableWidget {
                     visible: CalendarService.todayEvents.length > 0
 
                     ScrollBar.vertical: ScrollBar {
-                        policy: todayEventsCol.implicitHeight > 225 ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                        policy: todayEventsCol.implicitHeight > todayEventsFlickable.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                         width: 4
                     }
 
@@ -779,6 +782,11 @@ DraggableWidget {
                         font.pixelSize: 9
                         color: Theme.textMuted
                     }
+                }
+
+                Item {
+                    Layout.fillHeight: true
+                    visible: CalendarService.todayEvents.length === 0
                 }
 
                 // ── Upcoming / Future Events Preview ─────────────────────────

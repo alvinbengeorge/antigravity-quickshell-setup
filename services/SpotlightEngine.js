@@ -75,36 +75,58 @@ var speedUnits = {
     "knot": 0.514444, "knots": 0.514444
 };
 
-// ── 3. WORLD CITIES TIMEZONE DICTIONARY ─────────────────────────────────────
-var cityTimezones = {
-    "tokyo": { tz: "Asia/Tokyo", name: "Tokyo, Japan", flag: "🇯🇵" },
-    "kyoto": { tz: "Asia/Tokyo", name: "Kyoto, Japan", flag: "🇯🇵" },
-    "london": { tz: "Europe/London", name: "London, UK", flag: "🇬🇧" },
-    "new york": { tz: "America/New_York", name: "New York, USA", flag: "🇺🇸" },
-    "nyc": { tz: "America/New_York", name: "New York, USA", flag: "🇺🇸" },
-    "san francisco": { tz: "America/Los_Angeles", name: "San Francisco, USA", flag: "🇺🇸" },
-    "sf": { tz: "America/Los_Angeles", name: "San Francisco, USA", flag: "🇺🇸" },
-    "los angeles": { tz: "America/Los_Angeles", name: "Los Angeles, USA", flag: "🇺🇸" },
-    "la": { tz: "America/Los_Angeles", name: "Los Angeles, USA", flag: "🇺🇸" },
-    "chicago": { tz: "America/Chicago", name: "Chicago, USA", flag: "🇺🇸" },
-    "seattle": { tz: "America/Los_Angeles", name: "Seattle, USA", flag: "🇺🇸" },
-    "paris": { tz: "Europe/Paris", name: "Paris, France", flag: "🇫🇷" },
-    "berlin": { tz: "Europe/Berlin", name: "Berlin, Germany", flag: "🇩🇪" },
-    "amsterdam": { tz: "Europe/Amsterdam", name: "Amsterdam, Netherlands", flag: "🇳🇱" },
-    "dubai": { tz: "Asia/Dubai", name: "Dubai, UAE", flag: "🇦🇪" },
-    "singapore": { tz: "Asia/Singapore", name: "Singapore", flag: "🇸🇬" },
-    "hong kong": { tz: "Asia/Hong_Kong", name: "Hong Kong", flag: "🇭🇰" },
-    "sydney": { tz: "Australia/Sydney", name: "Sydney, Australia", flag: "🇦🇺" },
-    "melbourne": { tz: "Australia/Melbourne", name: "Melbourne, Australia", flag: "🇦🇺" },
-    "toronto": { tz: "America/Toronto", name: "Toronto, Canada", flag: "🇨🇦" },
-    "vancouver": { tz: "America/Vancouver", name: "Vancouver, Canada", flag: "🇨🇦" },
-    "bangalore": { tz: "Asia/Kolkata", name: "Bengaluru, India", flag: "🇮🇳" },
-    "mumbai": { tz: "Asia/Kolkata", name: "Mumbai, India", flag: "🇮🇳" },
-    "delhi": { tz: "Asia/Kolkata", name: "New Delhi, India", flag: "🇮🇳" },
-    "india": { tz: "Asia/Kolkata", name: "India (IST)", flag: "🇮🇳" },
-    "utc": { tz: "UTC", name: "UTC / Coordinated Universal Time", flag: "🌐" },
-    "gmt": { tz: "UTC", name: "GMT / Greenwich Mean Time", flag: "🌐" }
-};
+// ── 3. WORLD CITIES TIMEZONE DICTIONARY (UTC + DST aware) ──────────────────
+var worldClockCatalog = [
+    { key: "sydney",        name: "Sydney, Australia",       flag: "🇦🇺", baseOffsetMin: 600,  dst: "AU",   aliases: ["au", "australia", "aedt", "aest"] },
+    { key: "melbourne",     name: "Melbourne, Australia",    flag: "🇦🇺", baseOffsetMin: 600,  dst: "AU",   aliases: ["au", "australia"] },
+    { key: "auckland",      name: "Auckland, New Zealand",   flag: "🇳🇿", baseOffsetMin: 720,  dst: "NZ",   aliases: ["nz", "new zealand", "nzdt", "nzst"] },
+    { key: "tokyo",         name: "Tokyo, Japan",            flag: "🇯🇵", baseOffsetMin: 540,  dst: "NONE", aliases: ["jp", "japan", "jst", "kyoto", "osaka"] },
+    { key: "seoul",         name: "Seoul, South Korea",      flag: "🇰🇷", baseOffsetMin: 540,  dst: "NONE", aliases: ["kr", "korea", "south korea", "kst"] },
+    { key: "singapore",     name: "Singapore",               flag: "🇸🇬", baseOffsetMin: 480,  dst: "NONE", aliases: ["sg", "sgt"] },
+    { key: "hong kong",     name: "Hong Kong",               flag: "🇭🇰", baseOffsetMin: 480,  dst: "NONE", aliases: ["hk", "hkt"] },
+    { key: "taipei",        name: "Taipei, Taiwan",          flag: "🇹🇼", baseOffsetMin: 480,  dst: "NONE", aliases: ["tw", "taiwan"] },
+    { key: "manila",        name: "Manila, Philippines",     flag: "🇵🇭", baseOffsetMin: 480,  dst: "NONE", aliases: ["ph", "philippines"] },
+    { key: "kuala lumpur",  name: "Kuala Lumpur, Malaysia",  flag: "🇲🇾", baseOffsetMin: 480,  dst: "NONE", aliases: ["my", "malaysia", "kl"] },
+    { key: "jakarta",       name: "Jakarta, Indonesia",      flag: "🇮🇩", baseOffsetMin: 420,  dst: "NONE", aliases: ["id", "indonesia", "wib"] },
+    { key: "bangkok",       name: "Bangkok, Thailand",       flag: "🇹🇭", baseOffsetMin: 420,  dst: "NONE", aliases: ["th", "thailand"] },
+    { key: "ho chi minh",   name: "Ho Chi Minh, Vietnam",    flag: "🇻🇳", baseOffsetMin: 420,  dst: "NONE", aliases: ["vn", "vietnam", "hanoi", "saigon"] },
+    { key: "dhaka",         name: "Dhaka, Bangladesh",       flag: "🇧🇩", baseOffsetMin: 360,  dst: "NONE", aliases: ["bd", "bangladesh"] },
+    { key: "kathmandu",     name: "Kathmandu, Nepal",        flag: "🇳🇵", baseOffsetMin: 345,  dst: "NONE", aliases: ["np", "nepal"] },
+    { key: "bengaluru",     name: "Bengaluru, India",        flag: "🇮🇳", baseOffsetMin: 330,  dst: "NONE", aliases: ["bangalore", "india", "ist", "mumbai", "delhi", "kolkata", "chennai"] },
+    { key: "colombo",       name: "Colombo, Sri Lanka",      flag: "🇱🇰", baseOffsetMin: 330,  dst: "NONE", aliases: ["lk", "sri lanka"] },
+    { key: "karachi",       name: "Karachi, Pakistan",       flag: "🇵🇰", baseOffsetMin: 300,  dst: "NONE", aliases: ["pk", "pakistan", "islamabad", "lahore"] },
+    { key: "kabul",         name: "Kabul, Afghanistan",      flag: "🇦🇫", baseOffsetMin: 270,  dst: "NONE", aliases: ["af", "afghanistan", "afghanisthan", "aft"] },
+    { key: "dubai",         name: "Dubai, UAE",              flag: "🇦🇪", baseOffsetMin: 240,  dst: "NONE", aliases: ["ae", "uae", "abu dhabi", "gst"] },
+    { key: "riyadh",        name: "Riyadh, Saudi Arabia",    flag: "🇸🇦", baseOffsetMin: 180,  dst: "NONE", aliases: ["sa", "saudi", "saudi arabia"] },
+    { key: "doha",          name: "Doha, Qatar",             flag: "🇶🇦", baseOffsetMin: 180,  dst: "NONE", aliases: ["qa", "qatar"] },
+    { key: "istanbul",      name: "Istanbul, Turkey",        flag: "🇹🇷", baseOffsetMin: 180,  dst: "NONE", aliases: ["tr", "turkey", "turkiye", "ankara"] },
+    { key: "moscow",        name: "Moscow, Russia",          flag: "🇷🇺", baseOffsetMin: 180,  dst: "NONE", aliases: ["ru", "russia", "msk"] },
+    { key: "cairo",         name: "Cairo, Egypt",            flag: "🇪🇬", baseOffsetMin: 120,  dst: "NONE", aliases: ["eg", "egypt"] },
+    { key: "johannesburg",  name: "Johannesburg, S. Africa", flag: "🇿🇦", baseOffsetMin: 120,  dst: "NONE", aliases: ["za", "south africa", "cape town"] },
+    { key: "nairobi",       name: "Nairobi, Kenya",          flag: "🇰🇪", baseOffsetMin: 180,  dst: "NONE", aliases: ["ke", "kenya"] },
+    { key: "paris",         name: "Paris, France",           flag: "🇫🇷", baseOffsetMin: 60,   dst: "EU",   aliases: ["fr", "france", "cet", "cest"] },
+    { key: "berlin",        name: "Berlin, Germany",         flag: "🇩🇪", baseOffsetMin: 60,   dst: "EU",   aliases: ["de", "germany", "munich", "cet", "cest"] },
+    { key: "amsterdam",     name: "Amsterdam, Netherlands",  flag: "🇳🇱", baseOffsetMin: 60,   dst: "EU",   aliases: ["nl", "netherlands", "cet", "cest"] },
+    { key: "madrid",        name: "Madrid, Spain",           flag: "🇪🇸", baseOffsetMin: 60,   dst: "EU",   aliases: ["es", "spain", "barcelona"] },
+    { key: "rome",          name: "Rome, Italy",             flag: "🇮🇹", baseOffsetMin: 60,   dst: "EU",   aliases: ["it", "italy", "milan"] },
+    { key: "zurich",        name: "Zurich, Switzerland",     flag: "🇨🇭", baseOffsetMin: 60,   dst: "EU",   aliases: ["ch", "switzerland", "geneva"] },
+    { key: "warsaw",        name: "Warsaw, Poland",          flag: "🇵🇱", baseOffsetMin: 60,   dst: "EU",   aliases: ["pl", "poland"] },
+    { key: "athens",        name: "Athens, Greece",          flag: "🇬🇷", baseOffsetMin: 120,  dst: "EU",   aliases: ["gr", "greece"] },
+    { key: "london",        name: "London, UK",              flag: "🇬🇧", baseOffsetMin: 0,    dst: "EU",   aliases: ["uk", "britain", "england", "bst", "gmt"] },
+    { key: "dublin",        name: "Dublin, Ireland",         flag: "🇮🇪", baseOffsetMin: 0,    dst: "EU",   aliases: ["ie", "ireland"] },
+    { key: "lisbon",        name: "Lisbon, Portugal",        flag: "🇵🇹", baseOffsetMin: 0,    dst: "EU",   aliases: ["pt", "portugal"] },
+    { key: "new york",      name: "New York, USA",           flag: "🇺🇸", baseOffsetMin: -300, dst: "US",   aliases: ["nyc", "ny", "est", "edt", "usa"] },
+    { key: "toronto",       name: "Toronto, Canada",         flag: "🇨🇦", baseOffsetMin: -300, dst: "US",   aliases: ["ca", "canada", "est", "edt"] },
+    { key: "chicago",       name: "Chicago, USA",            flag: "🇺🇸", baseOffsetMin: -360, dst: "US",   aliases: ["cst", "cdt", "usa"] },
+    { key: "mexico city",   name: "Mexico City, Mexico",     flag: "🇲🇽", baseOffsetMin: -360, dst: "NONE", aliases: ["mx", "mexico"] },
+    { key: "san francisco", name: "San Francisco, USA",      flag: "🇺🇸", baseOffsetMin: -480, dst: "US",   aliases: ["sf", "pst", "pdt", "california", "usa"] },
+    { key: "los angeles",   name: "Los Angeles, USA",        flag: "🇺🇸", baseOffsetMin: -480, dst: "US",   aliases: ["la", "pst", "pdt", "usa"] },
+    { key: "seattle",       name: "Seattle, USA",            flag: "🇺🇸", baseOffsetMin: -480, dst: "US",   aliases: ["pst", "pdt", "usa"] },
+    { key: "vancouver",     name: "Vancouver, Canada",       flag: "🇨🇦", baseOffsetMin: -480, dst: "US",   aliases: ["ca", "canada", "pst", "pdt"] },
+    { key: "sao paulo",     name: "São Paulo, Brazil",       flag: "🇧🇷", baseOffsetMin: -180, dst: "NONE", aliases: ["br", "brazil", "rio"] },
+    { key: "buenos aires",  name: "Buenos Aires, Argentina", flag: "🇦🇷", baseOffsetMin: -180, dst: "NONE", aliases: ["ar", "argentina"] },
+    { key: "utc",           name: "UTC / Universal Time",    flag: "🌐", baseOffsetMin: 0,    dst: "NONE", aliases: ["gmt", "zulu"] }
+];
 
 // ── 4. GLYPH & SYMBOL CATALOGUE ────────────────────────────────────────────
 var symbolLibrary = [
@@ -384,34 +406,119 @@ function evaluateConversion(raw) {
     return null;
 }
 
-// 5C. Time In City
-function evaluateTime(raw) {
-    const q = raw.trim().toLowerCase();
-    const m = q.match(/^(?:what\s+is\s+the\s+)?time\s+(?:in|for|at)\s+([a-zA-Z\s]+)$/);
-    if (!m) return null;
+// 5C. World Clock (@time) — UTC + DST accurate (immune to QJSEngine local TZ fallback)
+function nthSundayUTC(year, month0, nth) {
+    const firstDay = new Date(Date.UTC(year, month0, 1)).getUTCDay();
+    return 1 + ((7 - firstDay) % 7) + (nth - 1) * 7;
+}
 
-    const cityKey = m[1].trim();
-    const city = cityTimezones[cityKey];
-    if (!city) return null;
+function lastSundayUTC(year, month0) {
+    const lastDate = new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate();
+    const lastDay = new Date(Date.UTC(year, month0, lastDate)).getUTCDay();
+    return lastDate - lastDay;
+}
 
-    try {
-        const now = new Date();
-        const timeStr = now.toLocaleTimeString("en-US", { timeZone: city.tz, hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
-        const dateStr = now.toLocaleDateString("en-US", { timeZone: city.tz, weekday: "short", month: "short", day: "numeric" });
-
-        return {
-            mode: "time",
-            icon: city.flag || "⏰",
-            lucide: "clock",
-            title: "WORLD CLOCK // " + city.name.toUpperCase(),
-            expression: dateStr + " • " + city.name,
-            result: timeStr,
-            rawResult: timeStr,
-            copyValue: timeStr
-        };
-    } catch (e) {
-        return null;
+function isDstActiveUTC(dstRule, utcNow) {
+    if (!dstRule || dstRule === "NONE") return false;
+    const y = utcNow.getUTCFullYear();
+    const t = utcNow.getTime();
+    if (dstRule === "US") {
+        // 2nd Sunday of March 02:00 local -> 1st Sunday of November 02:00 local (approx UTC+offset)
+        const start = Date.UTC(y, 2, nthSundayUTC(y, 2, 2), 8, 0, 0);
+        const end = Date.UTC(y, 10, nthSundayUTC(y, 10, 1), 7, 0, 0);
+        return t >= start && t < end;
     }
+    if (dstRule === "EU") {
+        // Last Sunday of March 01:00 UTC -> Last Sunday of October 01:00 UTC
+        const start = Date.UTC(y, 2, lastSundayUTC(y, 2), 1, 0, 0);
+        const end = Date.UTC(y, 9, lastSundayUTC(y, 9), 1, 0, 0);
+        return t >= start && t < end;
+    }
+    if (dstRule === "AU") {
+        // 1st Sunday of October -> 1st Sunday of April (Southern Hemisphere)
+        const aprEnd = Date.UTC(y, 3, nthSundayUTC(y, 3, 1) - 1, 16, 0, 0);
+        const octStart = Date.UTC(y, 9, nthSundayUTC(y, 9, 1) - 1, 16, 0, 0);
+        return t < aprEnd || t >= octStart;
+    }
+    if (dstRule === "NZ") {
+        // Last Sunday of September -> 1st Sunday of April
+        const aprEnd = Date.UTC(y, 3, nthSundayUTC(y, 3, 1) - 1, 14, 0, 0);
+        const sepStart = Date.UTC(y, 8, lastSundayUTC(y, 8) - 1, 14, 0, 0);
+        return t < aprEnd || t >= sepStart;
+    }
+    return false;
+}
+
+function formatOffsetLabel(totalMin) {
+    if (totalMin === 0) return "UTC";
+    const sign = totalMin >= 0 ? "+" : "-";
+    const abs = Math.abs(totalMin);
+    const h = Math.floor(abs / 60);
+    const m = abs % 60;
+    return m === 0 ? ("UTC" + sign + h) : ("UTC" + sign + h + ":" + (m < 10 ? "0" + m : m));
+}
+
+function formatWorldClockCity(city, utcNow) {
+    const offsetMin = city.baseOffsetMin + (isDstActiveUTC(city.dst, utcNow) ? 60 : 0);
+    const local = new Date(utcNow.getTime() + offsetMin * 60000);
+
+    const h24 = local.getUTCHours();
+    const min = local.getUTCMinutes();
+    const sec = local.getUTCSeconds();
+    const ampm = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 || 12;
+    const minStr = min < 10 ? ("0" + min) : String(min);
+    const secStr = sec < 10 ? ("0" + sec) : String(sec);
+    const timeStr = h12 + ":" + minStr + ":" + secStr + " " + ampm;
+
+    const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const dateStr = weekdays[local.getUTCDay()] + ", " + months[local.getUTCMonth()] + " " + local.getUTCDate();
+    const offsetLabel = formatOffsetLabel(offsetMin);
+
+    return {
+        key: city.key,
+        name: city.name,
+        flag: city.flag || "⏰",
+        title: "WORLD CLOCK // " + city.name.toUpperCase(),
+        expression: dateStr + " • " + offsetLabel,
+        timeStr: timeStr,
+        dateStr: dateStr,
+        offsetLabel: offsetLabel,
+        copyValue: timeStr + " (" + city.name + ")"
+    };
+}
+
+function listWorldClocks(filterQuery, recentKeys) {
+    const utcNow = new Date();
+    const q = String(filterQuery || "").trim().toLowerCase();
+    const recents = Array.isArray(recentKeys) ? recentKeys : [];
+
+    const matched = [];
+    for (let i = 0; i < worldClockCatalog.length; i++) {
+        const c = worldClockCatalog[i];
+        if (q.length > 0) {
+            const haystack = [c.key, c.name].concat(c.aliases || []).join(" ").toLowerCase();
+            if (haystack.indexOf(q) === -1) continue;
+        }
+        const entry = formatWorldClockCity(c, utcNow);
+        const rIdx = recents.indexOf(c.key);
+        entry.recentRank = rIdx !== -1 ? rIdx : 9999;
+        entry.isRecent = rIdx !== -1;
+        matched.push(entry);
+    }
+
+    matched.sort(function(a, b) {
+        if (a.recentRank !== b.recentRank) return a.recentRank - b.recentRank;
+        return 0;
+    });
+
+    return matched;
+}
+
+function evaluateTime(raw) {
+    // Replaced "time in <city>" with dedicated @time list mode in Omnibar
+    return null;
 }
 
 // 5D. Color & Hex Swatch Inspector
@@ -988,12 +1095,68 @@ function evaluateUptime(raw, context) {
     };
 }
 
+// ── 5F. FOCUS TIMER (@timer) ────────────────────────────────────────────────
+function evaluateTimer(raw) {
+    const q = raw.trim();
+    if (!/^@timer(?:\s|$|:)/i.test(q)) return null;
+
+    const rest = q.replace(/^@timer[:\s]*/i, "").trim();
+    if (/^(stop|off|cancel|clear)$/i.test(rest)) {
+        return {
+            mode: "timer",
+            icon: "⏱",
+            lucide: "clock",
+            title: "FOCUS TIMER // STOP",
+            expression: "Cancel the active countdown in TopBar",
+            result: "Stop Timer",
+            timerAction: "stop",
+            timerSeconds: 0,
+            timerLabel: "Focus"
+        };
+    }
+
+    let secs = 25 * 60;
+    let label = "Focus";
+    if (rest.length > 0) {
+        const m = rest.match(/^(\d+(?:\.\d+)?)\s*(s|sec|secs|m|min|mins|h|hr|hrs)?(?:\s+(.*))?$/i);
+        if (!m) return null;
+        const val = parseFloat(m[1]);
+        const unit = (m[2] || "m").toLowerCase();
+        if (unit.startsWith("s")) secs = Math.round(val);
+        else if (unit.startsWith("h")) secs = Math.round(val * 3600);
+        else secs = Math.round(val * 60);
+        if (m[3] && m[3].trim().length > 0) label = m[3].trim();
+    }
+
+    const minsDisp = Math.floor(secs / 60);
+    const secsDisp = secs % 60;
+    const pretty = minsDisp > 0
+        ? (secsDisp > 0 ? (minsDisp + "m " + secsDisp + "s") : (minsDisp + " min"))
+        : (secs + " sec");
+
+    return {
+        mode: "timer",
+        icon: "⏱",
+        lucide: "clock",
+        title: "FOCUS TIMER // " + label.toUpperCase(),
+        expression: "Starts a " + pretty + " countdown in TopBar • ↵ Start",
+        result: pretty,
+        timerAction: "start",
+        timerSeconds: Math.max(1, secs),
+        timerLabel: label
+    };
+}
+
 // ── 6. MASTER INSPECTOR DISPATCHER ─────────────────────────────────────────
 
 function inspect(query, context) {
     if (!query) return null;
     const q = query.trim();
     if (q.length === 0) return null;
+
+    // 0B. Focus Timer (@timer)
+    const timerRes = evaluateTimer(q);
+    if (timerRes) return timerRes;
 
     // 0A. System Uptime check
     const uptimeRes = evaluateUptime(q, context);
