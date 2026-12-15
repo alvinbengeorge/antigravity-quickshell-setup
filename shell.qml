@@ -53,6 +53,7 @@ ShellRoot {
     ShortcutsCheatsheet {}
     DockerManager {}
     TaskRunner {}
+    WorkflowsPanel {}
     WindowSwitcher {}
     NotificationToasts {}
     WhatsAppPanel {}

@@ -34,8 +34,37 @@ PanelWindow {
     property bool newInteractive: false
     property string toastText: ""
 
+    readonly property var combinedTasks: {
+        const wfs = WorkflowService.workflows || [];
+        const wfItems = [];
+        for (let i = 0; i < wfs.length; i++) {
+            const wf = wfs[i];
+            if (!wf) continue;
+            const steps = wf.steps || [];
+            let activeCount = 0;
+            const names = [];
+            for (let s = 0; s < steps.length; s++) {
+                if (steps[s].enabled !== false) {
+                    activeCount++;
+                    if (names.length < 3) names.push((steps[s].type || "step").toUpperCase() + ": " + (steps[s].value || ""));
+                }
+            }
+            wfItems.push({
+                id: "wf:" + (wf.id || i),
+                workflowIndex: i,
+                isWorkflow: true,
+                name: wf.name || ("Workflow " + (i + 1)),
+                category: "Workflows",
+                command: `${activeCount}/${steps.length} steps • ${names.join(" → ")}`,
+                description: wf.subtitle || "Custom Workflow",
+                interactive: false
+            });
+        }
+        return wfItems.concat(TaskRunnerService.tasks || []);
+    }
+
     readonly property var categories: {
-        const list = TaskRunnerService.tasks || [];
+        const list = combinedTasks;
         const cats = ["all"];
         for (let i = 0; i < list.length; i++) {
             const c = list[i].category || "General";
@@ -45,9 +74,8 @@ PanelWindow {
     }
 
     readonly property var filteredTasks: {
-        const _dummy = TaskRunnerService.tasks;
         const q = searchInput.text.toLowerCase().trim();
-        const list = TaskRunnerService.tasks || [];
+        const list = combinedTasks;
         return list.filter(t => {
             if (activeCategory !== "all" && (t.category || "General") !== activeCategory) return false;
             if (q.length > 0) {
@@ -98,8 +126,13 @@ PanelWindow {
 
     function runSelected() {
         if (selectedTask && selectedTask.id) {
-            TaskRunnerService.runTask(selectedTask.id);
-            showToast(`Running '${selectedTask.name}'...`);
+            if (selectedTask.isWorkflow) {
+                WorkflowService.runWorkflow(selectedTask.workflowIndex);
+                showToast(`Running workflow '${selectedTask.name}'...`);
+            } else {
+                TaskRunnerService.runTask(selectedTask.id);
+                showToast(`Running '${selectedTask.name}'...`);
+            }
         }
     }
 

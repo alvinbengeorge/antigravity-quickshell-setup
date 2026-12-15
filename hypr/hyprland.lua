@@ -220,6 +220,7 @@ hl.bind(mainMod .. " + SUPER_L", hl.dsp.exec_cmd("qs -c antigravity ipc call sea
 hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("qs -c antigravity ipc call search toggle"))
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("qs -c antigravity ipc call docker toggle"))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("qs -c antigravity ipc call runner toggle"))
+hl.bind(mainMod .. " + SHIFT + F", hl.dsp.exec_cmd("qs -c antigravity ipc call workflows toggle"))
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("qs -c antigravity ipc call session toggle"))
 hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs -c antigravity ipc call windowSwitcher toggle"))
 hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs -c antigravity ipc call search toggle"))

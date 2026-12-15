@@ -63,6 +63,7 @@ PanelWindow {
 
             SystemTrayPill {
                 id: trayPill
+                barWindow: barWindow
             }
 
             Item {

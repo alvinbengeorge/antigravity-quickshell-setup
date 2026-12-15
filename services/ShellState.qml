@@ -21,6 +21,7 @@ Singleton {
     property bool shortcutsOpen: false
     property bool dockerOpen: false
     property bool runnerOpen: false
+    property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
     property bool whatsappOpen: false
     property bool pieMenuOpen: false
@@ -149,11 +150,19 @@ Singleton {
             if (root.focusTimerRemainingSec <= 1) {
                 root.focusTimerRemainingSec = 0;
                 root.focusTimerRunning = false;
+                const label = root.focusTimerLabel || "Focus";
+                OsdService.show("custom", "Done!", 1.0, "clock", `${label} Complete`, Theme.accentEmerald, false);
                 Quickshell.execDetached([
                     "notify-send",
+                    "-u", "critical",
                     "-a", "Antigravity",
-                    "Focus Timer Complete",
-                    `${root.focusTimerLabel || "Focus"} session finished!`
+                    "-i", "alarm-symbolic",
+                    "Timer Complete",
+                    `${label} finished!`
+                ]);
+                Quickshell.execDetached([
+                    "paplay",
+                    "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
                 ]);
             } else {
                 root.focusTimerRemainingSec -= 1;
@@ -166,6 +175,10 @@ Singleton {
         root.focusTimerRemainingSec = secs;
         root.focusTimerLabel = label || "Focus";
         root.focusTimerRunning = true;
+        const mins = Math.floor(secs / 60);
+        const remS = secs % 60;
+        const durStr = mins > 0 ? (remS > 0 ? `${mins}m ${remS}s` : `${mins}m`) : `${remS}s`;
+        OsdService.show("custom", durStr, 1.0, "clock", `${root.focusTimerLabel} Started`, Theme.accentCyan, false);
     }
 
     function stopFocusTimer() {
@@ -353,6 +366,7 @@ Singleton {
             root.clipboardOpen = false;
             root.wallpaperThemeDialogOpen = false;
             root.runnerOpen = false;
+        root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             DockerService.refresh();
         }
@@ -384,6 +398,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
+        root.workflowsOpen = false;
             root.whatsappOpen = false;
             WindowService.refresh();
         }
@@ -400,6 +415,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
+        root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.systemMonitorOpen = false;
             WhatsAppService.refresh();
@@ -426,6 +442,7 @@ Singleton {
         root.wallpaperThemeDialogOpen = false;
         root.dockerOpen = false;
         root.runnerOpen = false;
+        root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
         root.whatsappOpen = false;
         root.systemMonitorOpen = false;
@@ -447,6 +464,12 @@ Singleton {
         root.shortcutsOpen = next;
     }
 
+    function toggleWorkflows() {
+        const next = !root.workflowsOpen;
+        if (next) root.closeAll();
+        root.workflowsOpen = next;
+    }
+
     function togglePieMenu() {
         root.pieMenuOpen = !root.pieMenuOpen;
         if (root.pieMenuOpen) {
@@ -459,6 +482,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
+        root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.whatsappOpen = false;
             root.systemMonitorOpen = false;
@@ -757,6 +781,14 @@ Singleton {
         function toggle(): void { root.toggleRunner(); }
         function show(): void { root.closeAll(); root.runnerOpen = true; TaskRunnerService.refresh(); }
         function hide(): void { root.runnerOpen = false; }
+    }
+
+    IpcHandler {
+        target: "workflows"
+        function toggle(): void { root.toggleWorkflows(); }
+        function show(): void { root.closeAll(); root.workflowsOpen = true; }
+        function hide(): void { root.workflowsOpen = false; }
+        function run(name: string): void { WorkflowService.runWorkflowByName(name); }
     }
 
     IpcHandler {
