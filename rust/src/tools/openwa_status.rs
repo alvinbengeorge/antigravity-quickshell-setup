@@ -188,8 +188,21 @@ fn disconnect_session(session_id: &str) -> Value {
 
 fn start_gateway() -> Value {
     let res = Command::new("docker")
-        .args(["compose", "-f", COMPOSE_FILE, "up", "-d", "openwa-api"])
+        .args([
+            "compose",
+            "-f",
+            COMPOSE_FILE,
+            "--profile",
+            "docker-proxy",
+            "up",
+            "-d",
+            "docker-proxy",
+            "openwa-api",
+        ])
         .output();
+
+    // Also start openwa-mcp if the container exists
+    let _ = Command::new("docker").args(["start", "openwa-mcp"]).output();
 
     match res {
         Ok(out) if out.status.success() => json!({ "status": "gateway_starting" }),

@@ -117,7 +117,7 @@ fn do_update_quota() {
     if lock_path.exists() {
         let mtime = get_mtime(lock_path);
         let now = get_now_secs();
-        if now.saturating_sub(mtime) < 15 {
+        if mtime <= now && now - mtime < 15 {
             return; // Already updating
         }
     }
@@ -254,7 +254,7 @@ fn read_quota_cache(force_refresh: bool) -> QuotaData {
         None => true,
         Some(v) => {
             let updated_at = v.get("updated_at").and_then(|u| u.as_f64()).unwrap_or(0.0) as u64;
-            force_refresh || (now.saturating_sub(updated_at) > 1800)
+            force_refresh || updated_at > now || (now - updated_at > 120)
         }
     };
 

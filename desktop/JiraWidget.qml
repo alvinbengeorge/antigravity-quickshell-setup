@@ -38,12 +38,12 @@ DraggableWidget {
         property string label: "TO DO"
         property int taskCount: 0
         property var tasks: []
-        property color headerColor: Theme.textMuted
-        property color accentColor: Theme.textMuted
+        property color headerColor: root.glassTextMuted
+        property color accentColor: root.glassTextMuted
         property real columnHeight: 420
 
         radius: 10
-        color: Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, ShellState.plasticEnabled ? 0.54 : 0.88)
+        color: Qt.rgba(root.glassInnerCardBg.r, root.glassInnerCardBg.g, root.glassInnerCardBg.b, ShellState.plasticEnabled ? 0.54 : 0.88)
         border.color: Qt.rgba(kCol.accentColor.r, kCol.accentColor.g, kCol.accentColor.b, 0.32)
         border.width: 1
         height: kCol.columnHeight
@@ -128,7 +128,7 @@ DraggableWidget {
                         text: "Empty"
                         font.family: Theme.fontMono
                         font.pixelSize: 9
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                         opacity: 0.5
                     }
                 }
@@ -142,8 +142,8 @@ DraggableWidget {
                     width: kListView.width - (kListView.contentHeight > kListView.height ? 8 : 0)
                     implicitHeight: kCardCol.implicitHeight + 14
                     radius: 8
-                    color: kMouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: kMouse.containsMouse ? kCard.accentColor : Theme.borderDim
+                    color: kMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
+                    border.color: kMouse.containsMouse ? kCard.accentColor : root.glassInnerCardBorder
                     border.width: 1
 
                     ColumnLayout {
@@ -200,7 +200,7 @@ DraggableWidget {
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
                             font.bold: true
-                            color: kMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                            color: kMouse.containsMouse ? root.glassTextPrimary : root.glassTextSecondary
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -210,7 +210,7 @@ DraggableWidget {
                             text: kCard.modelData.updated_ago ?? ""
                             font.family: Theme.fontMono
                             font.pixelSize: 8
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                     }
 
@@ -240,7 +240,7 @@ DraggableWidget {
                     width: 34
                     height: 34
                     radius: 17
-                    color: Theme.bgCard
+                    color: root.glassInnerCardBg
                     border.color: Theme.accentSky
                     border.width: 1.5
                     clip: true
@@ -280,7 +280,7 @@ DraggableWidget {
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: root.glassTextPrimary
                             elide: Text.ElideRight
                         }
 
@@ -310,7 +310,7 @@ DraggableWidget {
                               : "alvin.george@askmeidentity.com"
                         font.family: Theme.fontMono
                         font.pixelSize: 9
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -321,8 +321,8 @@ DraggableWidget {
                     width: 24
                     height: 24
                     radius: 6
-                    color: refreshMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: refreshMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     Text {
@@ -330,7 +330,7 @@ DraggableWidget {
                         text: "↻"
                         font.pixelSize: 13
                         font.bold: true
-                        color: refreshMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        color: refreshMouse.containsMouse ? Theme.accentSky : root.glassTextMuted
 
                         RotationAnimation on rotation {
                             running: JiraService.loading
@@ -354,8 +354,8 @@ DraggableWidget {
                     width: 24
                     height: 24
                     radius: 6
-                    color: jiraLinkMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: jiraLinkMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     Text {
@@ -363,7 +363,7 @@ DraggableWidget {
                         text: "↗"
                         font.pixelSize: 11
                         font.bold: true
-                        color: jiraLinkMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        color: jiraLinkMouse.containsMouse ? Theme.accentSky : root.glassTextMuted
                     }
 
                     MouseArea {
@@ -395,8 +395,8 @@ DraggableWidget {
                         label: "TO DO"
                         taskCount: root.todoTasks.length
                         tasks: root.todoTasks
-                        headerColor: Theme.textSecondary
-                        accentColor: Theme.textMuted
+                        headerColor: root.glassTextSecondary
+                        accentColor: root.glassTextMuted
                     }
 
                     KanbanColumn {
@@ -442,7 +442,7 @@ DraggableWidget {
                     text: (!NetworkService.isOnline ? "Offline • " : "") + "Click card to open  •  " + JiraService.count + (!NetworkService.isOnline ? " cached" : " total") + "  •  " + (NetworkService.isOnline ? ("Updated " + JiraService.lastUpdated) : "Paused")
                     font.family: Theme.fontMono
                     font.pixelSize: 8
-                    color: !NetworkService.isOnline ? Theme.accentAmber : Theme.textMuted
+                    color: !NetworkService.isOnline ? Theme.accentAmber : root.glassTextMuted
                 }
 
                 Item { Layout.fillWidth: true }
@@ -451,7 +451,7 @@ DraggableWidget {
                     height: 16
                     implicitWidth: openWorkText.implicitWidth + 8
                     radius: 3
-                    color: openWorkMouse.containsMouse ? Theme.bgHover : "transparent"
+                    color: openWorkMouse.containsMouse ? root.glassInnerCardHoverBg : "transparent"
 
                     Text {
                         id: openWorkText
@@ -460,7 +460,7 @@ DraggableWidget {
                         font.family: Theme.fontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: openWorkMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        color: openWorkMouse.containsMouse ? Theme.accentSky : root.glassTextMuted
                     }
 
                     MouseArea {

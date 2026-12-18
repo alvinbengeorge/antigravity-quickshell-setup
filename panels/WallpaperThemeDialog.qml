@@ -104,6 +104,23 @@ PanelWindow {
         return "Fit";
     }
 
+    function transitionLabel(t) {
+        if (t === "wipe") return "Wipe";
+        if (t === "zoom") return "Zoom";
+        if (t === "burn") return "Burn";
+        if (t === "fade") return "Fade";
+        return "Ripple";
+    }
+
+    function autoSwitchLabel(sec) {
+        if (sec === 30) return "30s";
+        if (sec === 60) return "1m";
+        if (sec === 300) return "5m";
+        if (sec === 600) return "10m";
+        if (sec === 900) return "15m";
+        return "OFF";
+    }
+
     function activateCurrentFloorItem() {
         if (activeFloor === 0) {
             if (settingIndex === 0) Theme.toggleFromWallpaper(WallpaperService.currentWallpaper);
@@ -111,6 +128,10 @@ PanelWindow {
             else if (settingIndex === 2) ShellState.toggleSkybox();
             else if (settingIndex === 3) cycleFitMode();
             else if (settingIndex === 4) cycleFontPreset();
+            else if (settingIndex === 5) ShellState.toggleGlassStyle();
+            else if (settingIndex === 6) WallpaperService.toggleParallax();
+            else if (settingIndex === 7) WallpaperService.cycleTransitionType();
+            else if (settingIndex === 8) WallpaperService.cycleAutoSwitch();
         } else if (activeFloor === 1) {
             const wps = WallpaperService.wallpapers || [];
             if (wps.length > 0 && wallpaperIndex >= 0 && wallpaperIndex < wps.length) {
@@ -134,7 +155,7 @@ PanelWindow {
 
     function moveHorizontal(delta) {
         if (activeFloor === 0) {
-            settingIndex = (settingIndex + delta + 5) % 5;
+            settingIndex = (settingIndex + delta + 9) % 9;
         } else if (activeFloor === 1) {
             const len = (WallpaperService.wallpapers || []).length;
             if (len > 0) wallpaperIndex = (wallpaperIndex + delta + len) % len;
@@ -248,6 +269,30 @@ PanelWindow {
                                 idx: 4,
                                 label: `Font: ${root.fontLabel(ShellState.fontPreset)}`,
                                 active: true,
+                                accent: Theme.accentEmerald
+                            },
+                            {
+                                idx: 5,
+                                label: ShellState.glassStyle === "appleGlass" ? "Style: Glass" : "Style: Plastic",
+                                active: ShellState.plasticEnabled,
+                                accent: Theme.accentCyan
+                            },
+                            {
+                                idx: 6,
+                                label: WallpaperService.parallaxEnabled ? "Parallax: ON" : "Parallax: OFF",
+                                active: WallpaperService.parallaxEnabled,
+                                accent: Theme.accentViolet
+                            },
+                            {
+                                idx: 7,
+                                label: `FX: ${root.transitionLabel(WallpaperService.transitionType)}`,
+                                active: true,
+                                accent: Theme.accentSky
+                            },
+                            {
+                                idx: 8,
+                                label: `Auto: ${root.autoSwitchLabel(WallpaperService.autoSwitchSeconds)}`,
+                                active: WallpaperService.autoSwitchSeconds > 0,
                                 accent: Theme.accentEmerald
                             }
                         ]

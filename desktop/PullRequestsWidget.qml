@@ -64,7 +64,7 @@ DraggableWidget {
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: root.glassTextPrimary
                     }
                     Text {
                         text: !NetworkService.isOnline
@@ -72,7 +72,7 @@ DraggableWidget {
                               : (GithubService.loading ? "Refreshing..." : (GithubService.count + " open • " + GithubService.lastUpdated))
                         font.family: Theme.fontMono
                         font.pixelSize: 8
-                        color: !NetworkService.isOnline ? Theme.accentAmber : Theme.textMuted
+                        color: !NetworkService.isOnline ? Theme.accentAmber : root.glassTextMuted
                     }
                 }
 
@@ -83,8 +83,8 @@ DraggableWidget {
                     height: 18
                     implicitWidth: countText.implicitWidth + 10
                     radius: 9
-                    color: Theme.bgPill
-                    border.color: !NetworkService.isOnline ? Theme.accentAmber : (GithubService.count > 0 ? Theme.accentEmerald : Theme.borderDim)
+                    color: root.glassPillBg
+                    border.color: !NetworkService.isOnline ? Theme.accentAmber : (GithubService.count > 0 ? Theme.accentEmerald : root.glassPillBorder)
                     border.width: 1
 
                     Text {
@@ -94,7 +94,7 @@ DraggableWidget {
                         font.family: Theme.fontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: !NetworkService.isOnline ? Theme.accentAmber : (GithubService.count > 0 ? Theme.accentEmerald : Theme.textMuted)
+                        color: !NetworkService.isOnline ? Theme.accentAmber : (GithubService.count > 0 ? Theme.accentEmerald : root.glassTextMuted)
                     }
                 }
 
@@ -103,8 +103,8 @@ DraggableWidget {
                     width: 22
                     height: 22
                     radius: 5
-                    color: refreshMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: refreshMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg
+                    border.color: root.glassPillBorder
                     border.width: 1
 
                     Text {
@@ -112,7 +112,7 @@ DraggableWidget {
                         text: "↻"
                         font.pixelSize: 11
                         font.bold: true
-                        color: refreshMouse.containsMouse ? Theme.accentSky : Theme.textSecondary
+                        color: refreshMouse.containsMouse ? Theme.accentSky : root.glassTextSecondary
 
                         RotationAnimation on rotation {
                             running: GithubService.loading
@@ -137,8 +137,8 @@ DraggableWidget {
                     width: 22
                     height: 22
                     radius: 5
-                    color: ghMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: ghMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg
+                    border.color: root.glassPillBorder
                     border.width: 1
 
                     Text {
@@ -146,7 +146,7 @@ DraggableWidget {
                         text: "↗"
                         font.pixelSize: 10
                         font.bold: true
-                        color: ghMouse.containsMouse ? Theme.accentViolet : Theme.textSecondary
+                        color: ghMouse.containsMouse ? Theme.accentViolet : root.glassTextSecondary
                     }
 
                     MouseArea {
@@ -163,7 +163,7 @@ DraggableWidget {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: Theme.borderDim
+                color: root.glassInnerCardBorder
             }
 
             // Static-height Body (Empty State or Scrollable PR List)
@@ -194,7 +194,7 @@ DraggableWidget {
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: root.glassTextPrimary
                         }
 
                         Text {
@@ -202,7 +202,7 @@ DraggableWidget {
                             text: "No open pull requests"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                     }
                 }
@@ -234,8 +234,8 @@ DraggableWidget {
                         width: prList.width - (prList.contentHeight > prList.height ? 8 : 0)
                         implicitHeight: cardCol.implicitHeight + 10
                         radius: 8
-                        color: prItemMouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                        border.color: prItemMouse.containsMouse ? Theme.accentSky : Theme.borderDim
+                        color: prItemMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
+                        border.color: prItemMouse.containsMouse ? Theme.accentSky : root.glassInnerCardBorder
                         border.width: 1
 
                         ColumnLayout {
@@ -254,7 +254,7 @@ DraggableWidget {
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
                                     font.bold: true
-                                    color: prItemMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                    color: prItemMouse.containsMouse ? root.glassTextPrimary : root.glassTextSecondary
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
                                 }
@@ -401,7 +401,7 @@ DraggableWidget {
                     text: "Click to open PR in browser"
                     font.family: Theme.fontMono
                     font.pixelSize: 8
-                    color: Theme.textMuted
+                    color: root.glassTextMuted
                 }
 
                 Item { Layout.fillWidth: true }
@@ -410,7 +410,7 @@ DraggableWidget {
                     height: 16
                     implicitWidth: allLinkText.implicitWidth + 8
                     radius: 3
-                    color: allLinkMouse.containsMouse ? Theme.bgHover : "transparent"
+                    color: allLinkMouse.containsMouse ? root.glassInnerCardHoverBg : "transparent"
 
                     Text {
                         id: allLinkText
@@ -419,7 +419,7 @@ DraggableWidget {
                         font.family: Theme.fontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: allLinkMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        color: allLinkMouse.containsMouse ? Theme.accentSky : root.glassTextMuted
                     }
 
                     MouseArea {

@@ -37,6 +37,9 @@ Singleton {
     property bool desktopAntigravityVisible: true
     property bool desktopPullRequestsVisible: true
     property bool desktopJiraVisible: true
+    property bool desktopContextMenuOpen: false
+    property real desktopContextMenuX: 120
+    property real desktopContextMenuY: 120
     property real antigravityWidgetHeight: 496
     property real desktopClockHeight: 380
     property bool use24Hour: false
@@ -45,6 +48,7 @@ Singleton {
     property bool skyboxEnabled: false
     property bool liteMode: false
     property bool plasticMode: true
+    property string glassStyle: "plastic" // "plastic" | "appleGlass"
     property var widgetPositions: ({})
     property var recentTimeCities: []
     property int focusTimerRemainingSec: 0
@@ -52,6 +56,7 @@ Singleton {
     property string focusTimerLabel: "Focus"
     property alias glassButtons: root.plasticMode
     readonly property bool plasticEnabled: plasticMode && !liteMode
+    readonly property bool appleGlassEnabled: plasticEnabled && (glassStyle === "appleGlass")
     readonly property alias glassEnabled: root.plasticEnabled
 
     // ── Settings persistence ──────────────────────────────────────────────
@@ -59,6 +64,7 @@ Singleton {
 
     // Save whenever relevant settings change
     onLiteModeChanged: {
+        WallpaperService.liteModeActive = root.liteMode;
         if (root.liteMode) {
             Quickshell.execDetached(["systemctl", "--user", "stop", "antigravity-remote"]);
             Quickshell.execDetached(["pkill", "-f", "audio_beat_tracker"]);
@@ -72,7 +78,12 @@ Singleton {
     onUse24HourChanged:         Qt.callLater(root.saveShellSettings)
     onClockShowCalendarChanged: Qt.callLater(root.saveShellSettings)
     onGlassButtonsChanged:      Qt.callLater(root.saveShellSettings)
+    onGlassStyleChanged:        Qt.callLater(root.saveShellSettings)
     onSkyboxEnabledChanged:     Qt.callLater(root.saveShellSettings)
+    onDesktopClockVisibleChanged:        Qt.callLater(root.saveShellSettings)
+    onDesktopAntigravityVisibleChanged:  Qt.callLater(root.saveShellSettings)
+    onDesktopPullRequestsVisibleChanged: Qt.callLater(root.saveShellSettings)
+    onDesktopJiraVisibleChanged:         Qt.callLater(root.saveShellSettings)
     onFontPresetChanged: {
         Theme.fontPreset = root.fontPreset;
         Qt.callLater(root.saveShellSettings);
@@ -84,8 +95,13 @@ Singleton {
             use24Hour: root.use24Hour,
             showCalendar: root.clockShowCalendar,
             glassButtons: root.glassButtons,
+            glassStyle: root.glassStyle,
             fontPreset: root.fontPreset,
             skyboxEnabled: root.skyboxEnabled,
+            desktopClockVisible: root.desktopClockVisible,
+            desktopAntigravityVisible: root.desktopAntigravityVisible,
+            desktopPullRequestsVisible: root.desktopPullRequestsVisible,
+            desktopJiraVisible: root.desktopJiraVisible,
             widgetPositions: root.widgetPositions,
             recentTimeCities: root.recentTimeCities
         }, null, 2);
@@ -201,8 +217,15 @@ Singleton {
                         if (typeof data.use24Hour === "boolean")    root.use24Hour = data.use24Hour;
                         if (typeof data.showCalendar === "boolean") root.clockShowCalendar = data.showCalendar;
                         if (typeof data.glassButtons === "boolean") root.glassButtons = data.glassButtons;
+                        if (typeof data.glassStyle === "string" && (data.glassStyle === "plastic" || data.glassStyle === "appleGlass")) {
+                            root.glassStyle = data.glassStyle;
+                        }
                         if (typeof data.fontPreset === "string")   root.fontPreset = data.fontPreset;
                         if (typeof data.skyboxEnabled === "boolean") root.skyboxEnabled = data.skyboxEnabled;
+                        if (typeof data.desktopClockVisible === "boolean") root.desktopClockVisible = data.desktopClockVisible;
+                        if (typeof data.desktopAntigravityVisible === "boolean") root.desktopAntigravityVisible = data.desktopAntigravityVisible;
+                        if (typeof data.desktopPullRequestsVisible === "boolean") root.desktopPullRequestsVisible = data.desktopPullRequestsVisible;
+                        if (typeof data.desktopJiraVisible === "boolean") root.desktopJiraVisible = data.desktopJiraVisible;
                         if (data.widgetPositions && typeof data.widgetPositions === "object") {
                             root.widgetPositions = data.widgetPositions;
                         }
@@ -231,7 +254,7 @@ Singleton {
         Quickshell.execDetached([
             "notify-send",
             "-a", "Antigravity",
-            root.plasticMode ? "Apple Plastic Mode Active" : "Flat Style Active",
+            root.plasticMode ? "Plastic Mode Active" : "Flat Style Active",
             root.plasticMode ? "Translucent glossy plastic shaders and depth curvature enabled." : "Standard flat interface mode active."
         ]);
     }
@@ -242,13 +265,33 @@ Singleton {
         Quickshell.execDetached([
             "notify-send",
             "-a", "Antigravity",
-            root.plasticMode ? "Apple Plastic Mode Active" : "Flat Style Active",
+            root.plasticMode ? "Plastic Mode Active" : "Flat Style Active",
             root.plasticMode ? "Translucent glossy plastic shaders and depth curvature enabled." : "Standard flat interface mode active."
         ]);
     }
 
     function toggleGlassButtons() {
         root.togglePlasticMode();
+    }
+
+    function setGlassStyle(style) {
+        const next = (style === "appleGlass" || style === "glass") ? "appleGlass" : "plastic";
+        if (root.glassStyle === next) return;
+        root.glassStyle = next;
+        if (!root.plasticMode) root.plasticMode = true;
+        OsdService.show(
+            "custom",
+            next === "appleGlass" ? "Glass" : "Plastic",
+            1.0,
+            "sparkles",
+            next === "appleGlass" ? "Optical Snell refraction & caustics active" : "Translucent glossy plastic shader active",
+            Theme.accentCyan,
+            false
+        );
+    }
+
+    function toggleGlassStyle() {
+        root.setGlassStyle(root.glassStyle === "appleGlass" ? "plastic" : "appleGlass");
     }
 
     function toggleTimeFormat() {
@@ -286,6 +329,17 @@ Singleton {
 
     function toggleDesktopJira() {
         root.desktopJiraVisible = !root.desktopJiraVisible;
+    }
+
+    function openDesktopMenu(mx, my) {
+        root.closeAll();
+        root.desktopContextMenuX = mx;
+        root.desktopContextMenuY = my;
+        root.desktopContextMenuOpen = true;
+    }
+
+    function closeDesktopMenu() {
+        root.desktopContextMenuOpen = false;
     }
 
     function toggleControlCenter() {
@@ -433,6 +487,7 @@ Singleton {
     }
 
     function closeAll() {
+        root.desktopContextMenuOpen = false;
         root.antigravityPanelOpen = false;
         root.sessionDialogOpen = false;
         root.launcherOpen = false;
@@ -516,7 +571,10 @@ Singleton {
         function toggle(): void { root.togglePlasticMode(); }
         function enable(): void { root.setPlasticMode(true); }
         function disable(): void { root.setPlasticMode(false); }
-        function status(): string { return root.plasticMode ? "enabled" : "disabled"; }
+        function status(): string { return root.plasticMode ? root.glassStyle : "disabled"; }
+        function toggleStyle(): void { root.toggleGlassStyle(); }
+        function style(val: string): void { root.setGlassStyle(val); }
+        function getStyle(): string { return root.glassStyle; }
     }
 
     IpcHandler {
@@ -757,6 +815,11 @@ Singleton {
         function themeMode(): void { WallpaperService.setMode("theme"); }
         function gradientMode(): void { WallpaperService.setMode("gradient"); }
         function toggleGradient(): void { WallpaperService.toggleGradient(); }
+        function toggleParallax(): void { WallpaperService.toggleParallax(); }
+        function transition(t: string): void { WallpaperService.setTransitionType(t); }
+        function cycleTransition(): void { WallpaperService.cycleTransitionType(); }
+        function autoSwitch(seconds: int): void { WallpaperService.setAutoSwitchSeconds(seconds); }
+        function cycleAutoSwitch(): void { WallpaperService.cycleAutoSwitch(); }
     }
 
     IpcHandler {

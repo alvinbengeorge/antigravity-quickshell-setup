@@ -7,13 +7,16 @@ import "../components"
 
 Rectangle {
     id: root
+    readonly property bool lightBackdrop: glassBg.autoLightBackdrop
+    readonly property color glassTextPrimary: glassBg.adaptiveTextPrimary
+    readonly property color glassTextMuted: glassBg.adaptiveTextMuted
     height: 36
     radius: height / 2
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : (
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : (
         (!ShellState.liteMode && MediaService.isPlaying)
             ? Qt.tint(Theme.bgPill, Qt.alpha(root.currentMediaAccent, 0.12 + root.liveB0 * 0.10))
             : ((bgMouse.containsMouse || brandMouse.containsMouse) ? Theme.bgHover : Theme.bgPill)
-    )
+    ))
     border.color: ShellState.glassEnabled ? "transparent" : (
         (!ShellState.liteMode && MediaService.isPlaying)
             ? root.currentMediaAccent
@@ -81,8 +84,10 @@ Rectangle {
     }
 
     LiquidGlassSurface {
+        id: glassBg
         radius: root.radius
         visible: ShellState.glassEnabled
+        textProtection: true
         accentColor: root.currentMediaAccent
         hovered: bgMouse.containsMouse || brandMouse.containsMouse
     }
@@ -153,6 +158,7 @@ Rectangle {
                     LiquidGlassSurface {
                         radius: 11
                         visible: ShellState.plasticEnabled
+                        lightBackdrop: root.lightBackdrop
                         accentColor: MediaService.isPlaying ? root.currentMediaAccent : (AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet)
                         hovered: brandMouse.containsMouse
                         showShadow: false
@@ -254,7 +260,7 @@ Rectangle {
                         visible: ShellState.liteMode || !MediaService.isPlaying
                         name: MediaService.hasMedia ? "music" : (AntigravityService.isActive ? "sparkles" : "sparkles")
                         size: 12
-                        color: AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet
+                        color: glassBg.adaptiveAccent(AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet)
                     }
                 }
 
@@ -262,7 +268,7 @@ Rectangle {
                     text: "Antigravity"
                     font.family: Theme.fontFamily
                     font.pixelSize: 12
-                    color: Theme.textPrimary
+                    color: root.glassTextPrimary
                 }
 
                 // Status Badge Pill (Shows active agent or theme, hidden during media playback to keep the bar balanced)
@@ -274,6 +280,7 @@ Rectangle {
                     LiquidGlassSurface {
                         radius: 9
                         visible: ShellState.glassEnabled
+                        lightBackdrop: root.lightBackdrop
                         accentColor: AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet
                     }
 
@@ -297,7 +304,7 @@ Rectangle {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet
+                        color: glassBg.adaptiveAccent(AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet)
                     }
                 }
 
@@ -310,6 +317,7 @@ Rectangle {
                     LiquidGlassSurface {
                         radius: 9
                         visible: ShellState.glassEnabled
+                        lightBackdrop: root.lightBackdrop
                         accentColor: Theme.accentEmerald
                     }
 
@@ -329,7 +337,7 @@ Rectangle {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: Theme.accentEmerald
+                        color: glassBg.adaptiveAccent(Theme.accentEmerald)
                     }
                 }
 
@@ -342,6 +350,7 @@ Rectangle {
                     LiquidGlassSurface {
                         radius: 6
                         visible: ShellState.plasticEnabled
+                        lightBackdrop: root.lightBackdrop
                         accentColor: Theme.accentCyan
                         hovered: omniTriggerMouse.containsMouse
                         pressed: omniTriggerMouse.pressed
@@ -364,7 +373,7 @@ Rectangle {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: omniTriggerMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                        color: omniTriggerMouse.containsMouse ? glassBg.adaptiveAccent(Theme.accentCyan) : root.glassTextMuted
                     }
 
                     MouseArea {
@@ -418,7 +427,7 @@ Rectangle {
                     text: MediaService.trackTitle || "Playing"
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
-                    color: titleMouse.containsMouse ? root.activeMediaAccent : Theme.textPrimary
+                    color: titleMouse.containsMouse ? root.activeMediaAccent : root.glassTextPrimary
                     elide: Text.ElideRight
                     width: parent.width
                     Behavior on color { ColorAnimation { duration: 150 } }
@@ -469,7 +478,7 @@ Rectangle {
                         anchors.centerIn: parent
                         name: "skip-back"
                         size: 11
-                        color: prevMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                        color: prevMouse.containsMouse ? Theme.accentCyan : root.glassTextMuted
                     }
 
                     MouseArea {
@@ -548,7 +557,7 @@ Rectangle {
                         anchors.centerIn: parent
                         name: "skip-forward"
                         size: 11
-                        color: nextMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                        color: nextMouse.containsMouse ? Theme.accentCyan : root.glassTextMuted
                     }
 
                     MouseArea {

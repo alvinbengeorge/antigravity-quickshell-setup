@@ -83,13 +83,13 @@ DraggableWidget {
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: root.glassTextPrimary
                     }
                     Text {
                         text: "Usage & Quota Telemetry"
                         font.family: Theme.fontMono
                         font.pixelSize: 9
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                     }
                 }
 
@@ -100,8 +100,8 @@ DraggableWidget {
                     height: 20
                     implicitWidth: statusRow.implicitWidth + 12
                     radius: 10
-                    color: Theme.bgPill
-                    border.color: AntigravityService.isActive ? Theme.accentCyan : Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: AntigravityService.isActive ? Theme.accentCyan : root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -113,7 +113,7 @@ DraggableWidget {
                             width: 5
                             height: 5
                             radius: 3
-                            color: AntigravityService.isActive ? Theme.accentCyan : Theme.textMuted
+                            color: AntigravityService.isActive ? Theme.accentCyan : root.glassTextMuted
                         }
 
                         Text {
@@ -121,7 +121,7 @@ DraggableWidget {
                             font.family: Theme.fontMono
                             font.pixelSize: 9
                             font.bold: true
-                            color: AntigravityService.isActive ? Theme.accentCyan : Theme.textMuted
+                            color: AntigravityService.isActive ? Theme.accentCyan : root.glassTextMuted
                         }
                     }
                 }
@@ -131,15 +131,15 @@ DraggableWidget {
                     width: 22
                     height: 22
                     radius: 11
-                    color: refreshMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: refreshMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     Text {
                         anchors.centerIn: parent
                         text: "↻"
                         font.pixelSize: 12
-                        color: refreshMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        color: refreshMouse.containsMouse ? Theme.accentSky : root.glassTextMuted
                     }
 
                     MouseArea {
@@ -156,15 +156,15 @@ DraggableWidget {
                     width: 22
                     height: 22
                     radius: 11
-                    color: hudMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: hudMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     Text {
                         anchors.centerIn: parent
                         text: "↗"
                         font.pixelSize: 11
-                        color: hudMouse.containsMouse ? Theme.accentSky : Theme.textMuted
+                        color: hudMouse.containsMouse ? Theme.accentSky : root.glassTextMuted
                     }
 
                     MouseArea {
@@ -182,8 +182,8 @@ DraggableWidget {
                 Layout.fillWidth: true
                 height: 28
                 radius: 8
-                color: Theme.bgCard
-                border.color: Theme.borderDim
+                color: root.glassInnerCardBg
+                border.color: root.glassInnerCardBorder
                 border.width: 1
 
                 RowLayout {
@@ -197,7 +197,7 @@ DraggableWidget {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                     }
 
                     Text {
@@ -205,7 +205,7 @@ DraggableWidget {
                         text: AntigravityService.latestId !== "None" ? AntigravityService.latestId : "No active session"
                         font.family: Theme.fontMono
                         font.pixelSize: 9
-                        color: Theme.textSecondary
+                        color: root.glassTextSecondary
                         elide: Text.ElideMiddle
                     }
 
@@ -223,8 +223,8 @@ DraggableWidget {
             Rectangle {
                 Layout.fillWidth: true
                 radius: 10
-                color: Theme.bgCard
-                border.color: Theme.borderDim
+                color: root.glassInnerCardBg
+                border.color: root.glassInnerCardBorder
                 border.width: 1
                 implicitHeight: gmCol.implicitHeight + 20
                 Layout.preferredHeight: implicitHeight
@@ -317,7 +317,7 @@ DraggableWidget {
                                 text: root.getResetSummary(AntigravityService.gemini5hDesc, "Rolling 5-hour window")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: root.glassTextMuted
                                 elide: Text.ElideRight
                             }
                         }
@@ -337,7 +337,7 @@ DraggableWidget {
                                 text: root.getResetSummary(AntigravityService.geminiWeeklyDesc, "Weekly tier allocation")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: root.glassTextMuted
                                 elide: Text.ElideRight
                             }
                         }
@@ -349,8 +349,8 @@ DraggableWidget {
             Rectangle {
                 Layout.fillWidth: true
                 radius: 10
-                color: Theme.bgCard
-                border.color: Theme.borderDim
+                color: root.glassInnerCardBg
+                border.color: root.glassInnerCardBorder
                 border.width: 1
                 implicitHeight: ctxCol.implicitHeight + 20
                 Layout.preferredHeight: implicitHeight
@@ -369,7 +369,7 @@ DraggableWidget {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                         Item { Layout.fillWidth: true }
                         Text {
@@ -405,7 +405,7 @@ DraggableWidget {
                             text: "Total Processed:"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                         Item { Layout.fillWidth: true }
                         Text {
@@ -428,15 +428,15 @@ DraggableWidget {
                     Layout.fillWidth: true
                     height: 30
                     radius: 8
-                    color: a1Mouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: Theme.borderDim
+                    color: a1Mouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 5
                         Text { text: "↺"; font.pixelSize: 12; color: Theme.accentViolet }
-                        Text { text: "Resume"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary }
+                        Text { text: "Resume"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: root.glassTextPrimary }
                     }
 
                     MouseArea {
@@ -452,15 +452,15 @@ DraggableWidget {
                     Layout.fillWidth: true
                     height: 30
                     radius: 8
-                    color: a2Mouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: Theme.borderDim
+                    color: a2Mouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 5
                         Text { text: "+"; font.pixelSize: 13; font.bold: true; color: Theme.accentCyan }
-                        Text { text: "New CLI"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary }
+                        Text { text: "New CLI"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: root.glassTextPrimary }
                     }
 
                     MouseArea {
@@ -476,15 +476,15 @@ DraggableWidget {
                     Layout.fillWidth: true
                     height: 30
                     radius: 8
-                    color: a3Mouse.containsMouse ? Theme.bgHover : Theme.bgCard
-                    border.color: Theme.borderDim
+                    color: a3Mouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 5
                         Text { text: "📂"; font.pixelSize: 11 }
-                        Text { text: "Brain"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary }
+                        Text { text: "Brain"; font.family: Theme.fontFamily; font.pixelSize: 10; font.bold: true; color: root.glassTextPrimary }
                     }
 
                     MouseArea {

@@ -27,7 +27,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
 
     implicitWidth: 380
-    implicitHeight: toastCol.implicitHeight
+    implicitHeight: toastCol.implicitHeight > 0 ? toastCol.implicitHeight + 4 : 0
 
     ColumnLayout {
         id: toastCol
@@ -46,8 +46,10 @@ PanelWindow {
                 border.width: ShellState.glassEnabled ? 0 : 1
 
                 LiquidGlassSurface {
+                    id: toastGlass
                     radius: Theme.cardRadius
                     visible: ShellState.glassEnabled
+                    popupSurface: true
                     accentColor: modelData.urgency === 2 ? Theme.accentRose : Theme.accentCyan
                     showShadow: true
                 }
@@ -86,7 +88,7 @@ PanelWindow {
                         Icon {
                             name: modelData.urgency === 2 ? "alert-circle" : "bell"
                             size: 14
-                            color: modelData.urgency === 2 ? Theme.accentRose : Theme.accentSky
+                            color: toastGlass.adaptiveAccent(modelData.urgency === 2 ? Theme.accentRose : Theme.accentSky)
                         }
 
                         Text {
@@ -94,7 +96,7 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             font.bold: true
-                            color: Theme.accentSky
+                            color: toastGlass.adaptiveAccent(Theme.accentSky)
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -103,7 +105,7 @@ PanelWindow {
                             text: modelData.time
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: toastGlass.adaptiveTextMuted
                         }
 
                         // Close button
@@ -117,7 +119,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 name: "x"
                                 size: 10
-                                color: closeMouse.containsMouse ? Theme.accentRose : Theme.textMuted
+                                color: closeMouse.containsMouse ? toastGlass.adaptiveAccent(Theme.accentRose) : toastGlass.adaptiveTextMuted
                             }
 
                             MouseArea {
@@ -137,7 +139,7 @@ PanelWindow {
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: toastGlass.adaptiveTextPrimary
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -149,7 +151,7 @@ PanelWindow {
                         text: modelData.body
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
-                        color: Theme.textSecondary
+                        color: toastGlass.adaptiveTextSecondary
                         wrapMode: Text.Wrap
                         maximumLineCount: 3
                         elide: Text.ElideRight

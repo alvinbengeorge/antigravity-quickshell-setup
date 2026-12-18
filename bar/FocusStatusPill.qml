@@ -25,13 +25,15 @@ Rectangle {
     radius: 18
     implicitWidth: shouldShow ? (contentRow.implicitWidth + 20) : 0
 
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill)
     border.color: ShellState.glassEnabled ? "transparent" : (micActive ? Theme.accentRose : Theme.accentAmber)
     border.width: ShellState.glassEnabled ? 0 : 1
 
     LiquidGlassSurface {
+        id: glassBg
         radius: 18
         visible: ShellState.glassEnabled
+        textProtection: true
         accentColor: focusPill.micActive ? Theme.accentRose : Theme.accentAmber
     }
 

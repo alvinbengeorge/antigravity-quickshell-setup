@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import "../theme"
 
 Singleton {
@@ -14,6 +15,29 @@ Singleton {
     property string mode: "theme" // "theme", "manual", "gradient"
     property string fitMode: "fit" // "fit", "fill", "stretch"
     property real dimOpacity: 0.22 // subtle dark scrim for contrast
+    property bool parallaxEnabled: true
+    property real parallaxStrength: 1.0
+    property string transitionType: "ripple" // "ripple", "wipe", "zoom", "burn", "fade"
+    property int autoSwitchSeconds: 0 // 0 = OFF, 30, 60, 300, 600, 900
+    property bool liteModeActive: false
+    readonly property bool parallaxActive: parallaxEnabled && !liteModeActive
+
+    readonly property int activeWsId: Math.max(1, Math.min(9, Hyprland.focusedWorkspace?.id ?? 1))
+    readonly property real wsNormX: (activeWsId - 5) / 4.0
+    readonly property real wsNormY: (((activeWsId - 1) % 3) - 1) * 0.35
+    property real cursorNormX: 0.0
+    property real cursorNormY: 0.0
+
+    property real animParallaxX: parallaxActive ? (wsNormX * 0.72 + cursorNormX * 0.28) * parallaxStrength : 0.0
+    property real animParallaxY: parallaxActive ? (wsNormY * 0.65 + cursorNormY * 0.35) * parallaxStrength : 0.0
+
+    Behavior on animParallaxX {
+        SpringAnimation { spring: 2.6; damping: 0.42; epsilon: 0.001 }
+    }
+    Behavior on animParallaxY {
+        SpringAnimation { spring: 2.6; damping: 0.42; epsilon: 0.001 }
+    }
+
     property bool isLoaded: false
 
     readonly property int qmlFillMode: {
@@ -50,6 +74,18 @@ Singleton {
             if (wpAdapter.fitMode) {
                 root.fitMode = wpAdapter.fitMode;
             }
+            if (wpAdapter.parallaxEnabled !== undefined) {
+                root.parallaxEnabled = wpAdapter.parallaxEnabled;
+            }
+            if (wpAdapter.parallaxStrength !== undefined) {
+                root.parallaxStrength = wpAdapter.parallaxStrength;
+            }
+            if (wpAdapter.transitionType) {
+                root.transitionType = wpAdapter.transitionType;
+            }
+            if (wpAdapter.autoSwitchSeconds !== undefined) {
+                root.autoSwitchSeconds = wpAdapter.autoSwitchSeconds;
+            }
             root.isLoaded = true;
         }
         onLoadFailed: error => {
@@ -57,6 +93,10 @@ Singleton {
             wpAdapter.mode = root.mode;
             wpAdapter.manualWallpaper = root.manualWallpaper;
             wpAdapter.fitMode = root.fitMode;
+            wpAdapter.parallaxEnabled = root.parallaxEnabled;
+            wpAdapter.parallaxStrength = root.parallaxStrength;
+            wpAdapter.transitionType = root.transitionType;
+            wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
             wpWriteTimer.restart();
         }
 
@@ -65,6 +105,10 @@ Singleton {
             property string mode: "theme"
             property string manualWallpaper: ""
             property string fitMode: "fit"
+            property bool parallaxEnabled: true
+            property real parallaxStrength: 1.0
+            property string transitionType: "ripple"
+            property int autoSwitchSeconds: 0
         }
     }
 
@@ -73,18 +117,30 @@ Singleton {
         wpAdapter.mode = root.mode;
         wpAdapter.manualWallpaper = root.manualWallpaper;
         wpAdapter.fitMode = root.fitMode;
+        wpAdapter.parallaxEnabled = root.parallaxEnabled;
+        wpAdapter.parallaxStrength = root.parallaxStrength;
+        wpAdapter.transitionType = root.transitionType;
+        wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
         wpWriteTimer.restart();
     }
 
     onModeChanged: saveState()
     onManualWallpaperChanged: saveState()
-    onFitModeChanged: saveState()
+    onParallaxEnabledChanged: saveState()
+    onParallaxStrengthChanged: saveState()
+    onTransitionTypeChanged: saveState()
+    onAutoSwitchSecondsChanged: saveState()
+    onFitModeChanged: {
+        saveState();
+        Qt.callLater(refreshLumaGrid);
+    }
 
     onCurrentWallpaperChanged: {
         if (Theme.fromWallpaperActive && root.currentWallpaper.length > 0) {
             Theme.extractTemporaryWallpaperTheme(root.currentWallpaper);
         }
         Theme.syncHyprlock();
+        Qt.callLater(refreshLumaGrid);
     }
 
     readonly property string currentWallpaper: {
@@ -118,6 +174,43 @@ Singleton {
         }
     }
 
+    function toggleParallax() {
+        root.parallaxEnabled = !root.parallaxEnabled;
+    }
+
+    function setTransitionType(t) {
+        if (["ripple", "wipe", "zoom", "burn", "fade"].includes(t)) {
+            root.transitionType = t;
+        }
+    }
+
+    function cycleTransitionType() {
+        const types = ["ripple", "wipe", "zoom", "burn", "fade"];
+        const idx = types.indexOf(root.transitionType || "ripple");
+        root.transitionType = types[(idx + 1) % types.length];
+    }
+
+    function setAutoSwitchSeconds(sec) {
+        const allowed = [0, 30, 60, 300, 600, 900];
+        if (allowed.includes(sec)) {
+            root.autoSwitchSeconds = sec;
+        }
+    }
+
+    function cycleAutoSwitch() {
+        const allowed = [0, 30, 60, 300, 600, 900];
+        const idx = allowed.indexOf(root.autoSwitchSeconds);
+        root.autoSwitchSeconds = allowed[(idx + 1) % allowed.length];
+    }
+
+    Timer {
+        id: autoSwitchTimer
+        interval: Math.max(1000, root.autoSwitchSeconds * 1000)
+        running: root.autoSwitchSeconds > 0 && (root.wallpapers || []).length > 1
+        repeat: true
+        onTriggered: root.nextWallpaper()
+    }
+
     property string previousMode: "manual"
 
     function toggleGradient() {
@@ -133,20 +226,87 @@ Singleton {
         root.manualWallpaper = path;
         root.previousMode = "manual";
         root.mode = "manual";
+        if (autoSwitchTimer.running) autoSwitchTimer.restart();
     }
 
     function nextWallpaper() {
         if (root.wallpapers.length === 0) return;
+        const curIdx = root.wallpapers.indexOf(root.currentFileName);
+        if (curIdx >= 0) root.currentIndex = curIdx;
         root.currentIndex = (root.currentIndex + 1) % root.wallpapers.length;
         root.manualWallpaper = root.wallpaperDir + "/" + root.wallpapers[root.currentIndex];
         root.mode = "manual";
+        if (autoSwitchTimer.running) autoSwitchTimer.restart();
     }
 
     function prevWallpaper() {
         if (root.wallpapers.length === 0) return;
+        const curIdx = root.wallpapers.indexOf(root.currentFileName);
+        if (curIdx >= 0) root.currentIndex = curIdx;
         root.currentIndex = (root.currentIndex - 1 + root.wallpapers.length) % root.wallpapers.length;
         root.manualWallpaper = root.wallpaperDir + "/" + root.wallpapers[root.currentIndex];
         root.mode = "manual";
+        if (autoSwitchTimer.running) autoSwitchTimer.restart();
+    }
+
+    property var lumaGrid: []
+    readonly property int lumaCols: 32
+    readonly property int lumaRows: 18
+
+    function refreshLumaGrid() {
+        const wp = root.currentWallpaper;
+        if (!wp || wp.length === 0) {
+            root.lumaGrid = [];
+            return;
+        }
+        lumaProbeProc.running = false;
+        lumaProbeProc.command = [
+            "python3", "-c",
+            "import json, sys; from PIL import Image, ImageOps\n" +
+            "p, mode = sys.argv[1], sys.argv[2]\n" +
+            "im = ImageOps.exif_transpose(Image.open(p)).convert('RGB')\n" +
+            "if mode == 'fill': g = ImageOps.fit(im, (32, 18), method=Image.Resampling.BILINEAR)\n" +
+            "elif mode == 'stretch': g = im.resize((32, 18), Image.Resampling.BILINEAR)\n" +
+            "else: g = ImageOps.pad(im, (32, 18), method=Image.Resampling.BILINEAR, color=(0, 0, 0))\n" +
+            "px = g.getdata()\n" +
+            "print(json.dumps([round((0.2126*r + 0.7152*g_ + 0.0722*b)/255.0, 3) for r, g_, b in px]))",
+            wp,
+            root.fitMode || "fit"
+        ];
+        lumaProbeProc.running = true;
+    }
+
+    function sampleRegionLuma(rx, ry, rw, rh, screenW, screenH) {
+        if (!root.lumaGrid || root.lumaGrid.length < root.lumaCols * root.lumaRows) return 0.25;
+        const sw = Math.max(1, screenW || 1920);
+        const sh = Math.max(1, screenH || 1080);
+        const c0 = Math.max(0, Math.min(root.lumaCols - 1, Math.floor((rx / sw) * root.lumaCols)));
+        const c1 = Math.max(c0, Math.min(root.lumaCols - 1, Math.floor(((rx + rw) / sw) * root.lumaCols)));
+        const r0 = Math.max(0, Math.min(root.lumaRows - 1, Math.floor((ry / sh) * root.lumaRows)));
+        const r1 = Math.max(r0, Math.min(root.lumaRows - 1, Math.floor(((ry + rh) / sh) * root.lumaRows)));
+        let sum = 0;
+        let cnt = 0;
+        for (let r = r0; r <= r1; r++) {
+            for (let c = c0; c <= c1; c++) {
+                sum += root.lumaGrid[r * root.lumaCols + c];
+                cnt++;
+            }
+        }
+        return cnt > 0 ? (sum / cnt) : 0.25;
+    }
+
+    Process {
+        id: lumaProbeProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const arr = JSON.parse(text.trim());
+                    if (Array.isArray(arr) && arr.length >= 576) {
+                        root.lumaGrid = arr;
+                    }
+                } catch(e) {}
+            }
+        }
     }
 
     // Auto-discover wallpapers from ~/Pictures/Wallpapers

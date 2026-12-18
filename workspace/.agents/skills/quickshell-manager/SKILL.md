@@ -173,6 +173,11 @@ qs -c antigravity ipc call wallpaper toggleGradient    # Toggle Procedural Ambie
 qs -c antigravity ipc call theme fromWallpaperToggle   # Toggle Live "From Wallpaper" Adaptive Theme
 qs -c antigravity ipc call wallpaper next              # Switch to next wallpaper in ~/Pictures/Wallpapers
 qs -c antigravity ipc call wallpaper prev              # Switch to previous wallpaper
+qs -c antigravity ipc call wallpaper toggleParallax    # Toggle 3D multi-layer workspace/cursor parallax
+qs -c antigravity ipc call wallpaper cycleTransition   # Cycle GLSL transition (ripple/wipe/zoom/burn/fade)
+qs -c antigravity ipc call wallpaper transition <type> # Set transition (ripple, wipe, zoom, burn, fade)
+qs -c antigravity ipc call wallpaper cycleAutoSwitch   # Cycle auto-switch interval (OFF/30s/1m/5m/10m/15m)
+qs -c antigravity ipc call wallpaper autoSwitch <sec>  # Set auto-switch seconds (0, 30, 60, 300, 600, 900)
 qs -c antigravity ipc call theme set <themeKey>        # Set theme (e.g. deepspace, catppuccin, tokyonight)
 ```
 
@@ -199,6 +204,22 @@ qs -c antigravity ipc call theme set <themeKey>        # Set theme (e.g. deepspa
 ### 4. Custom Theme Generation
 - **Script**: `scripts/create_custom_theme.py --name "<Name>" --primary "<Hex>" --secondary "<Hex>" --base "<Hex>"`.
 - Generates 25 semantic UI tokens (surfaces, cards, glows, borders, text, accents) and saves to `antigravity-custom-themes.json`.
+
+### 5. 3D Multi-Layer Parallax (`desktop/DesktopWallpaper.qml`, `services/WallpaperService.qml`)
+- **Shared Spring Physics**: `WallpaperService` tracks Hyprland active workspace (`1–9`) and desktop cursor hover (`HoverHandler`) to compute `animParallaxX` / `animParallaxY` via `SpringAnimation`.
+- **3 Depth Planes**: Background glow orbs (`14px/10px`), overscanned `1.08x` wallpaper layer (`34px/20px` + subtle X/Y `Rotation` tilt), and foreground `1.09x` Celestial Skybox (`52px/32px`).
+- **Synced Glass Refraction**: `components/WallpaperBackdropProvider.qml` and `components/AppleGlassSurface.qml` apply the identical `1.08x` scale and `Translate` inside `wpBackdropStage` so all Glass surfaces refract the shifted wallpaper in lockstep.
+- **Toggle & Persistence**: `Parallax: ON / OFF` pill in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper toggleParallax` (auto-paused in `Lite Mode`, persisted in `~/.local/state/quickshell/user/antigravity-wallpaper.json`).
+
+### 6. GLSL Wallpaper Transitions (`desktop/wallpaper_transition.frag` → `.qsb`)
+- **5 GPU Modes**: `ripple` (radial wave + UV refraction), `wipe` (diagonal soft sweep), `zoom` (radial zoom-blur), `burn` (FBM noise dissolve with ember edge), and `fade`.
+- **Zero Idle Cost**: Waits for `Image.Ready` before running the 900ms `ShaderEffect` pass and hides the shader when idle (instant swap in `Lite Mode`).
+- **Controls**: `FX: <Mode>` pill in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper transition <ripple|wipe|zoom|burn|fade>` (compiled with `qsb-qt6 --glsl "100es,120,150" --hlsl 50 --msl 12`).
+
+### 7. Automatic Wallpaper Cycling (`services/WallpaperService.qml`)
+- **Intervals**: `OFF` (`0`), `30s`, `1m` (`60`), `5m` (`300`), `10m` (`600`), `15m` (`900`), persisted in `antigravity-wallpaper.json`.
+- **Behavior**: `autoSwitchTimer` advances via `nextWallpaper()` using the active GLSL transition and restarts its countdown on manual switches.
+- **Controls**: `Auto: <Interval>` pill in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper autoSwitch <0|30|60|300|600|900>`.
 
 ---
 

@@ -1,7 +1,6 @@
 //! Native Display Layout Persister (`bin/save_display_layout`)
 //! Replaces `scripts/save_display_layout.py` so Quickshell has zero Python runtime calls.
 
-use regex::Regex;
 use serde::Deserialize;
 use std::env;
 use std::fs;
@@ -132,27 +131,39 @@ fn update_lua_file(path: &PathBuf, block: &str) {
     let Ok(text) = fs::read_to_string(path) else {
         return;
     };
-    let re = Regex::new(
-        r"(?s)------------------\s*\n---- MONITORS ----\s*\n------------------.*?(?=\n-------------------------|\n---- WORKSPACE RULES ----)",
-    )
-    .unwrap();
-    if re.is_match(&text) {
-        let replacement = format!("{}\n", block);
-        let new_text = re.replace(&text, replacement.as_str()).to_string();
-        let _ = fs::write(path, new_text);
-    }
+    let start_marker = "------------------\n---- MONITORS ----\n------------------";
+    let Some(start) = text.find(start_marker) else {
+        return;
+    };
+    let after_start = &text[start + start_marker.len()..];
+    let end_rel = after_start
+        .find("\n-------------------------")
+        .or_else(|| after_start.find("\n---- WORKSPACE RULES ----"));
+    let Some(end_rel) = end_rel else {
+        return;
+    };
+    let end = start + start_marker.len() + end_rel;
+    let new_text = format!("{}{}\n{}", &text[..start], block, &text[end..]);
+    let _ = fs::write(path, new_text);
 }
 
 fn update_conf_file(path: &PathBuf, block: &str) {
     let Ok(text) = fs::read_to_string(path) else {
         return;
     };
-    let re = Regex::new(r"(?s)# Monitor Configuration.*?(?=\n# Workspace|\nworkspace\s*=)").unwrap();
-    if re.is_match(&text) {
-        let replacement = format!("{}\n", block);
-        let new_text = re.replace(&text, replacement.as_str()).to_string();
-        let _ = fs::write(path, new_text);
-    }
+    let Some(start) = text.find("# Monitor Configuration") else {
+        return;
+    };
+    let after_start = &text[start..];
+    let end_rel = after_start
+        .find("\n# Workspace")
+        .or_else(|| after_start.find("\nworkspace"));
+    let Some(end_rel) = end_rel else {
+        return;
+    };
+    let end = start + end_rel;
+    let new_text = format!("{}{}\n{}", &text[..start], block, &text[end..]);
+    let _ = fs::write(path, new_text);
 }
 
 pub fn run(args: &[String]) {

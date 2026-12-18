@@ -8,15 +8,19 @@ import "../components"
 
 Rectangle {
     id: root
+    readonly property bool lightBackdrop: glassBg.autoLightBackdrop
+    readonly property color glassTextSecondary: glassBg.adaptiveTextSecondary
     height: 34
     radius: height / 2
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill)
     border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
     border.width: ShellState.glassEnabled ? 0 : 1
 
     LiquidGlassSurface {
+        id: glassBg
         radius: root.radius
         visible: ShellState.glassEnabled
+        textProtection: true
         accentColor: Theme.accentSky
         hovered: winMouse.containsMouse
         pressed: winMouse.pressed
@@ -56,7 +60,7 @@ Rectangle {
             text: root.winTitle
             font.family: Theme.fontFamily
             font.pixelSize: 11
-            color: Theme.textSecondary
+            color: root.glassTextSecondary
             elide: Text.ElideRight
             clip: true
         }

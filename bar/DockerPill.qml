@@ -7,15 +7,20 @@ import "../components"
 
 Rectangle {
     id: root
+    readonly property bool lightBackdrop: glassBg.autoLightBackdrop
+    readonly property color glassTextPrimary: glassBg.adaptiveTextPrimary
+    readonly property color glassTextMuted: glassBg.adaptiveTextMuted
     height: 34
     radius: height / 2
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : (mouseArea.containsMouse ? Theme.bgHover : Theme.bgPill)
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : (mouseArea.containsMouse ? Theme.bgHover : Theme.bgPill))
     border.color: ShellState.glassEnabled ? "transparent" : (mouseArea.containsMouse ? Theme.accentSky : Theme.borderDim)
     border.width: ShellState.glassEnabled ? 0 : 1
 
     LiquidGlassSurface {
+        id: glassBg
         radius: root.radius
         visible: ShellState.glassEnabled
+        textProtection: true
         accentColor: DockerService.daemonRunning && DockerService.summary.running > 0 ? Theme.accentEmerald : Theme.accentSky
         hovered: mouseArea.containsMouse
         pressed: mouseArea.pressed
@@ -35,7 +40,7 @@ Rectangle {
         Icon {
             name: "layers"
             size: 14
-            color: mouseArea.containsMouse ? Theme.accentSky : Theme.textPrimary
+            color: mouseArea.containsMouse ? Theme.accentSky : root.glassTextPrimary
         }
 
         // Running Count
@@ -47,7 +52,7 @@ Rectangle {
             color: {
                 if (!DockerService.daemonRunning) return Theme.accentRose;
                 if (DockerService.summary.running > 0) return Theme.accentEmerald;
-                return Theme.textMuted;
+                return root.glassTextMuted;
             }
         }
 
@@ -57,7 +62,7 @@ Rectangle {
             text: "/" + DockerService.summary.total
             font.family: Theme.fontMono
             font.pixelSize: 10
-            color: Theme.textMuted
+            color: root.glassTextMuted
         }
     }
 

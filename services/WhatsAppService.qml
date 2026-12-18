@@ -123,7 +123,11 @@ Singleton {
         Quickshell.execDetached(["xdg-open", "http://localhost:2785"]);
     }
 
+    function openZapZap(): void {
+        Quickshell.execDetached(["flatpak", "run", "com.rtosta.zapzap"]);
+    }
+
     function openWeb(): void {
-        Quickshell.execDetached(["xdg-open", "https://web.whatsapp.com"]);
+        Quickshell.execDetached(["flatpak", "run", "com.rtosta.zapzap"]);
     }
 }

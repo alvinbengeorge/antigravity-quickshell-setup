@@ -1076,50 +1076,81 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: 12
 
-                // Liquid Glass Tile
+                // Surface Material Dropdown Tile (Flat / Apple Plastic / Apple Glass)
                 Rectangle {
+                    id: glassTile
                     Layout.fillWidth: true
                     height: 54
                     radius: 12
                     color: ShellState.glassEnabled ? "transparent" : (glassMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: ShellState.glassEnabled ? "transparent" : (ShellState.glassButtons ? Theme.accentCyan : Theme.borderDim)
+                    border.color: ShellState.glassEnabled ? "transparent" : (ShellState.plasticMode ? Theme.accentCyan : Theme.borderDim)
                     border.width: ShellState.glassEnabled ? 0 : 1
+
+                    readonly property string currentMaterialKey: !ShellState.plasticMode ? "flat" : (ShellState.glassStyle === "appleGlass" ? "appleGlass" : "plastic")
 
                     LiquidGlassSurface {
                         radius: 12
                         visible: ShellState.glassEnabled
                         accentColor: Theme.accentCyan
-                        hovered: glassMouse.containsMouse
+                        hovered: glassMouse.containsMouse || glassMaterialPopup.visible
                         showShadow: true
                     }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 10
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 8
+                        spacing: 8
 
-                        Icon {
-                            name: "sparkles"
-                            size: 18
-                            color: ShellState.plasticMode ? Theme.accentCyan : Theme.textPrimary
+                        Rectangle {
+                            width: 34
+                            height: 34
+                            radius: 9
+                            color: ShellState.plasticMode
+                                ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.20)
+                                : Theme.bgBase
+                            border.color: ShellState.plasticMode ? Theme.accentCyan : Theme.borderDim
+                            border.width: 1
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "sparkles"
+                                size: 16
+                                color: ShellState.plasticMode ? Theme.accentCyan : Theme.textMuted
+                            }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 1
                             Text {
-                                text: "Apple Plastic"
+                                text: glassTile.currentMaterialKey === "flat"
+                                    ? "Flat"
+                                    : (glassTile.currentMaterialKey === "appleGlass" ? "Glass" : "Plastic")
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: 11
                                 font.bold: true
                                 color: ShellState.plasticMode ? Theme.accentCyan : Theme.textPrimary
                             }
                             Text {
-                                text: ShellState.plasticMode ? "Glossy Plastic Mode" : "Flat Interface"
+                                text: glassTile.currentMaterialKey === "flat"
+                                    ? "Flat Interface"
+                                    : (glassTile.currentMaterialKey === "appleGlass" ? "Optical Refraction" : "Glossy Plastic Mode")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 color: Theme.textMuted
+                                elide: Text.ElideRight
                             }
+                        }
+
+                        Icon {
+                            name: "chevron-down"
+                            size: 12
+                            color: Theme.textSecondary
+                            rotation: glassMaterialPopup.visible ? 180 : 0
+                            Behavior on rotation { NumberAnimation { duration: 150 } }
                         }
                     }
 
@@ -1128,7 +1159,106 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.togglePlasticMode()
+                        onClicked: {
+                            if (glassMaterialPopup.visible) glassMaterialPopup.close();
+                            else glassMaterialPopup.open();
+                        }
+                    }
+
+                    Popup {
+                        id: glassMaterialPopup
+                        parent: glassTile
+                        x: 0
+                        y: glassTile.height + 6
+                        width: glassTile.width
+                        padding: 6
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+                        background: Rectangle {
+                            radius: 12
+                            color: Qt.rgba(Theme.bgSurface.r, Theme.bgSurface.g, Theme.bgSurface.b, 0.96)
+                            border.color: Theme.borderActive
+                            border.width: 1
+                        }
+
+                        contentItem: ColumnLayout {
+                            spacing: 4
+
+                            Repeater {
+                                model: [
+                                    { key: "flat", title: "Flat", sub: "Standard flat interface" },
+                                    { key: "plastic", title: "Plastic", sub: "Glossy 3D plastic shader" },
+                                    { key: "appleGlass", title: "Glass", sub: "Snell refraction & caustics" }
+                                ]
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    readonly property bool isSelected: glassTile.currentMaterialKey === modelData.key
+                                    Layout.fillWidth: true
+                                    height: 40
+                                    radius: 8
+                                    color: isSelected
+                                        ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.16)
+                                        : (optMouse.containsMouse ? Theme.bgHover : "transparent")
+                                    border.color: isSelected ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.45) : "transparent"
+                                    border.width: 1
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Text {
+                                                text: modelData.title
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 11
+                                                font.bold: isSelected
+                                                color: isSelected ? Theme.accentCyan : Theme.textPrimary
+                                            }
+                                            Text {
+                                                text: modelData.sub
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 9
+                                                color: Theme.textMuted
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: isSelected
+                                            text: "✓"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            color: Theme.accentCyan
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: optMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (modelData.key === "flat") {
+                                                ShellState.setPlasticMode(false);
+                                            } else if (modelData.key === "plastic") {
+                                                ShellState.setPlasticMode(true);
+                                                ShellState.setGlassStyle("plastic");
+                                            } else {
+                                                ShellState.setPlasticMode(true);
+                                                ShellState.setGlassStyle("appleGlass");
+                                            }
+                                            glassMaterialPopup.close();
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

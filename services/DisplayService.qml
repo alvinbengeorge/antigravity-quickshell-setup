@@ -96,9 +96,14 @@ Singleton {
         running: false
         command: [root.saveScriptPath, "[]"]
         stdout: StdioCollector {
+            id: saveOutCollector
             onStreamFinished: {
                 root.saving = false;
-                root.setStatus("Saved permanently to Hyprland config");
+                if (saveOutCollector.text.indexOf("Saved monitor layout") !== -1) {
+                    root.setStatus("Saved permanently to Hyprland config");
+                } else {
+                    root.setStatus("Failed to save display layout");
+                }
                 Qt.callLater(root.refresh);
             }
         }

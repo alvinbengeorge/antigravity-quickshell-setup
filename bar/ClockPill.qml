@@ -7,15 +7,20 @@ import "../components"
 
 Rectangle {
     id: root
+    readonly property bool lightBackdrop: glassBg.autoLightBackdrop
+    readonly property color glassTextPrimary: glassBg.adaptiveTextPrimary
+    readonly property color glassTextMuted: glassBg.adaptiveTextMuted
     height: 34
     radius: height / 2
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill)
     border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
     border.width: ShellState.glassEnabled ? 0 : 1
 
     LiquidGlassSurface {
+        id: glassBg
         radius: root.radius
         visible: ShellState.glassEnabled
+        textProtection: true
         hovered: clockItemMouse.containsMouse || pwrMouse.containsMouse
     }
 
@@ -59,7 +64,7 @@ Rectangle {
                     text: ShellState.use24Hour ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "h:mm AP")
                     font.family: Theme.fontMono
                     font.pixelSize: 12
-                    color: Theme.textPrimary
+                    color: root.glassTextPrimary
                 }
 
                 // Date Text
@@ -67,14 +72,14 @@ Rectangle {
                     text: Qt.formatDate(root.now, "ddd, MMM d")
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
-                    color: Theme.textMuted
+                    color: root.glassTextMuted
                 }
 
                 // Dropdown indicator
                 Icon {
                     name: ShellState.controlCenterOpen ? "chevron-up" : "chevron-down"
                     size: 11
-                    color: ShellState.controlCenterOpen ? Theme.accentCyan : Theme.textMuted
+                    color: ShellState.controlCenterOpen ? Theme.accentCyan : root.glassTextMuted
                 }
             }
 
@@ -99,7 +104,7 @@ Rectangle {
             height: 20
             implicitWidth: notifBadgeRow.implicitWidth + 10
             radius: 10
-            color: ShellState.glassEnabled ? "transparent" : (NotificationService.dnd ? Qt.rgba(Theme.textMuted.r, Theme.textMuted.g, Theme.textMuted.b, 0.15) : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.20))
+            color: ShellState.glassEnabled ? "transparent" : (NotificationService.dnd ? Qt.rgba(root.glassTextMuted.r, root.glassTextMuted.g, root.glassTextMuted.b, 0.15) : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.20))
             border.color: ShellState.glassEnabled ? "transparent" : (NotificationService.dnd ? Theme.borderDim : Theme.accentRose)
             border.width: ShellState.glassEnabled ? 0 : 1
             visible: NotificationService.dnd || NotificationService.unreadCount > 0
@@ -107,7 +112,7 @@ Rectangle {
             LiquidGlassSurface {
                 radius: 10
                 visible: ShellState.glassEnabled
-                accentColor: NotificationService.dnd ? Theme.textMuted : Theme.accentRose
+                accentColor: NotificationService.dnd ? root.glassTextMuted : Theme.accentRose
                 hovered: notifBadgeMouse.containsMouse
             }
 
@@ -119,7 +124,7 @@ Rectangle {
                 Icon {
                     name: NotificationService.dnd ? "bell-off" : "bell"
                     size: 10
-                    color: NotificationService.dnd ? Theme.textMuted : Theme.accentRose
+                    color: NotificationService.dnd ? root.glassTextMuted : Theme.accentRose
                 }
                 Text {
                     visible: !NotificationService.dnd && NotificationService.unreadCount > 0
@@ -135,7 +140,7 @@ Rectangle {
                     font.family: Theme.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: Theme.textMuted
+                    color: root.glassTextMuted
                 }
             }
 

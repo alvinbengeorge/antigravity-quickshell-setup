@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import "../theme"
 import "../services"
 
@@ -19,6 +20,43 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell:desktop:wallpaper"
     WlrLayershell.layer: WlrLayer.Background
 
+    readonly property bool parallaxActive: WallpaperService.parallaxActive
+
+    Item {
+        id: stage
+        anchors.fill: parent
+        clip: true
+
+        HoverHandler {
+            id: desktopHover
+            enabled: root.parallaxActive
+            onHoveredChanged: {
+                if (!hovered) {
+                    WallpaperService.cursorNormX = 0.0;
+                    WallpaperService.cursorNormY = 0.0;
+                }
+            }
+            onPointChanged: {
+                if (hovered && stage.width > 0 && stage.height > 0) {
+                    WallpaperService.cursorNormX = ((point.position.x / stage.width) - 0.5) * 2.0;
+                    WallpaperService.cursorNormY = ((point.position.y / stage.height) - 0.5) * 2.0;
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            z: 20
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton) {
+                    ShellState.openDesktopMenu(mouse.x, mouse.y);
+                } else if (ShellState.desktopContextMenuOpen) {
+                    ShellState.closeDesktopMenu();
+                }
+            }
+        }
+
     // Base background color with smooth transition
     Rectangle {
         anchors.fill: parent
@@ -26,10 +64,15 @@ PanelWindow {
         Behavior on color { ColorAnimation { duration: 800 } }
     }
 
-    // Procedural Ambient Glow Orbs
+    // Procedural Ambient Glow Orbs (Deepest Parallax Layer: 0.4x)
     Item {
+        id: orbsLayer
         anchors.fill: parent
         visible: !ShellState.liteMode
+        transform: Translate {
+            x: -WallpaperService.animParallaxX * 14
+            y: -WallpaperService.animParallaxY * 10
+        }
 
         // Top-left ambient nebula orb
         Rectangle {
@@ -58,55 +101,169 @@ PanelWindow {
         }
     }
 
-    // Image Cross-Fading Layers
+    // Image Cross-Fading Layers (Mid-Ground Parallax Layer: 1.0x + 3D Tilt)
     Item {
         id: crossFadeLayer
         anchors.fill: parent
         visible: WallpaperService.mode !== "gradient" && WallpaperService.currentWallpaper.length > 0
+        scale: root.parallaxActive ? 1.08 : 1.0
+
+        Behavior on scale {
+            NumberAnimation { duration: 450; easing.type: Easing.OutCubic }
+        }
+
+        transform: [
+            Translate {
+                x: -WallpaperService.animParallaxX * 34
+                y: -WallpaperService.animParallaxY * 20
+            },
+            Rotation {
+                origin.x: crossFadeLayer.width / 2
+                origin.y: crossFadeLayer.height / 2
+                axis { x: 0; y: 1; z: 0 }
+                angle: root.parallaxActive ? (WallpaperService.cursorNormX * 1.1 + WallpaperService.wsNormX * 0.4) * WallpaperService.parallaxStrength : 0
+                Behavior on angle { SpringAnimation { spring: 2.6; damping: 0.45; epsilon: 0.01 } }
+            },
+            Rotation {
+                origin.x: crossFadeLayer.width / 2
+                origin.y: crossFadeLayer.height / 2
+                axis { x: 1; y: 0; z: 0 }
+                angle: root.parallaxActive ? -(WallpaperService.cursorNormY * 0.9) * WallpaperService.parallaxStrength : 0
+                Behavior on angle { SpringAnimation { spring: 2.6; damping: 0.45; epsilon: 0.01 } }
+            }
+        ]
 
         property bool activeIsA: true
+        property bool isTransitioning: false
+        property bool hasInitialLoad: false
+        property real transitionProgress: 0.0
+        property string pendingUrl: ""
 
         Image {
             id: imgA
             anchors.fill: parent
+            z: crossFadeLayer.activeIsA ? 2 : 1
             fillMode: WallpaperService.qmlFillMode
+            autoTransform: true
             smooth: true
             asynchronous: true
             cache: true
             opacity: 1.0
-
-            Behavior on opacity {
-                NumberAnimation { duration: 800; easing.type: Easing.InOutQuad }
+            onStatusChanged: {
+                if (status === Image.Ready && !crossFadeLayer.activeIsA && crossFadeLayer.pendingUrl === String(source)) {
+                    crossFadeLayer.beginTransition();
+                }
             }
         }
 
         Image {
             id: imgB
             anchors.fill: parent
+            z: crossFadeLayer.activeIsA ? 1 : 2
             fillMode: WallpaperService.qmlFillMode
+            autoTransform: true
             smooth: true
             asynchronous: true
             cache: true
-            opacity: 0.0
-
-            Behavior on opacity {
-                NumberAnimation { duration: 800; easing.type: Easing.InOutQuad }
+            opacity: 1.0
+            onStatusChanged: {
+                if (status === Image.Ready && crossFadeLayer.activeIsA && crossFadeLayer.pendingUrl === String(source)) {
+                    crossFadeLayer.beginTransition();
+                }
             }
+        }
+
+        ShaderEffectSource {
+            id: srcA
+            sourceItem: imgA
+            live: crossFadeLayer.isTransitioning
+            hideSource: false
+            smooth: true
+        }
+
+        ShaderEffectSource {
+            id: srcB
+            sourceItem: imgB
+            live: crossFadeLayer.isTransitioning
+            hideSource: false
+            smooth: true
+        }
+
+        ShaderEffect {
+            id: transitionEffect
+            anchors.fill: parent
+            z: 5
+            visible: crossFadeLayer.isTransitioning
+
+            property variant uFrom: crossFadeLayer.activeIsA ? srcA : srcB
+            property variant uTo: crossFadeLayer.activeIsA ? srcB : srcA
+            property real uProgress: crossFadeLayer.transitionProgress
+            property real uMode: {
+                const t = WallpaperService.transitionType;
+                if (t === "wipe") return 1.0;
+                if (t === "zoom") return 2.0;
+                if (t === "burn") return 3.0;
+                if (t === "fade") return 4.0;
+                return 0.0; // ripple
+            }
+            property vector2d uResolution: Qt.vector2d(Math.max(1, crossFadeLayer.width), Math.max(1, crossFadeLayer.height))
+            property color uAccentColor: Theme.accentCyan
+
+            fragmentShader: Qt.resolvedUrl("wallpaper_transition.frag.qsb")
+        }
+
+        NumberAnimation {
+            id: transAnim
+            target: crossFadeLayer
+            property: "transitionProgress"
+            from: 0.0
+            to: 1.0
+            duration: 900
+            easing.type: Easing.InOutCubic
+            onFinished: crossFadeLayer.finishTransition()
+        }
+
+        function beginTransition() {
+            pendingUrl = "";
+            if (ShellState.liteMode) {
+                activeIsA = !activeIsA;
+                return;
+            }
+            srcA.scheduleUpdate();
+            srcB.scheduleUpdate();
+            transitionProgress = 0.0;
+            isTransitioning = true;
+            transAnim.restart();
+        }
+
+        function finishTransition() {
+            activeIsA = !activeIsA;
+            isTransitioning = false;
+            transitionProgress = 0.0;
         }
 
         function loadWallpaper(url) {
             if (!url || url.length === 0) return;
             const fullUrl = url.startsWith("file://") ? url : ("file://" + url);
-            if (activeIsA) {
-                imgB.source = fullUrl;
-                imgB.opacity = 1.0;
-                imgA.opacity = 0.0;
-                activeIsA = false;
-            } else {
-                imgA.source = fullUrl;
-                imgA.opacity = 1.0;
-                imgB.opacity = 0.0;
+            if (!hasInitialLoad) {
+                hasInitialLoad = true;
                 activeIsA = true;
+                imgA.source = fullUrl;
+                return;
+            }
+            const curImg = activeIsA ? imgA : imgB;
+            if (String(curImg.source) === fullUrl) return;
+
+            if (isTransitioning) {
+                transAnim.stop();
+                finishTransition();
+            }
+
+            const nextImg = activeIsA ? imgB : imgA;
+            pendingUrl = fullUrl;
+            nextImg.source = fullUrl;
+            if (nextImg.status === Image.Ready) {
+                beginTransition();
             }
         }
     }
@@ -122,12 +279,22 @@ PanelWindow {
         }
     }
 
-    // Celestial Skybox: Procedural Starfield & Constellations
+    // Celestial Skybox: Procedural Starfield & Constellations (Foreground Parallax Layer: 1.5x)
     Item {
         id: skyboxLayer
         anchors.fill: parent
         visible: opacity > 0
         opacity: (ShellState.skyboxEnabled && !ShellState.liteMode) ? 1.0 : 0.0
+        scale: root.parallaxActive ? 1.09 : 1.0
+
+        Behavior on scale {
+            NumberAnimation { duration: 450; easing.type: Easing.OutCubic }
+        }
+
+        transform: Translate {
+            x: -WallpaperService.animParallaxX * 52
+            y: -WallpaperService.animParallaxY * 32
+        }
 
         Behavior on opacity {
             NumberAnimation { duration: 800; easing.type: Easing.InOutQuad }
@@ -297,4 +464,5 @@ PanelWindow {
     Component.onCompleted: {
         crossFadeLayer.loadWallpaper(WallpaperService.currentWallpaper);
     }
+    } // end stage
 }

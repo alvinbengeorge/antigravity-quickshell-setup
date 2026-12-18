@@ -15,9 +15,26 @@ Item {
     property color accentColor: Theme.accentCyan
     property real defaultX: 48
     property real defaultY: 76
+    property bool opticalGlass: false
     property bool isDragging: false
     property real dragX: 0
     property real dragY: 0
+
+    // Adaptive Apple Glass foreground contrast based on local wallpaper luminance behind this widget
+    readonly property real regionLuma: WallpaperService.sampleRegionLuma(
+        x, y, cardWidth, height,
+        boardItem ? boardItem.width : 1920,
+        boardItem ? boardItem.height : 1080
+    )
+    readonly property bool lightBackdrop: ShellState.appleGlassEnabled && (regionLuma > 0.48)
+    readonly property color glassTextPrimary: lightBackdrop ? "#0F172A" : Theme.textPrimary
+    readonly property color glassTextSecondary: lightBackdrop ? "#1E293B" : Theme.textSecondary
+    readonly property color glassTextMuted: lightBackdrop ? "#334155" : Theme.textMuted
+    readonly property color glassInnerCardBg: lightBackdrop ? Qt.rgba(1, 1, 1, 0.36) : Theme.bgCard
+    readonly property color glassInnerCardHoverBg: lightBackdrop ? Qt.rgba(1, 1, 1, 0.56) : Theme.bgHover
+    readonly property color glassInnerCardBorder: lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.18) : Theme.borderDim
+    readonly property color glassPillBg: lightBackdrop ? Qt.rgba(1, 1, 1, 0.42) : Theme.bgPill
+    readonly property color glassPillBorder: lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.20) : Theme.borderDim
 
     default property alias content: innerSlot.data
 
@@ -93,18 +110,22 @@ Item {
         height: implicitHeight
         radius: root.cardRadius
 
-        // Smoked dark frosted glass: clearly translucent while preserving crisp text contrast
-        color: Qt.rgba(
-            Theme.bgBase.r,
-            Theme.bgBase.g,
-            Theme.bgBase.b,
-            ShellState.glassEnabled ? 0.56 : 0.90
-        )
+        // Smoked dark frosted glass (or transparent when real optical glass refracts the backdrop)
+        color: ((root.opticalGlass || ShellState.appleGlassEnabled) && ShellState.glassEnabled)
+            ? "transparent"
+            : Qt.rgba(
+                Theme.bgBase.r,
+                Theme.bgBase.g,
+                Theme.bgBase.b,
+                ShellState.glassEnabled ? 0.56 : 0.90
+            )
         border.color: root.isDragging
             ? root.accentColor
-            : (ShellState.glassEnabled
-                ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.38)
-                : Theme.borderGlow)
+            : (((root.opticalGlass || ShellState.appleGlassEnabled) && ShellState.glassEnabled)
+                ? "transparent"
+                : (ShellState.glassEnabled
+                    ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.38)
+                    : Theme.borderGlow))
         border.width: root.isDragging ? 1.5 : 1
 
         LiquidGlassSurface {
@@ -112,6 +133,10 @@ Item {
             visible: ShellState.glassEnabled
             accentColor: root.accentColor
             hovered: root.isDragging || gripMouse.containsMouse
+            pressed: root.isDragging
+            widgetX: root.x
+            widgetY: root.y
+            forceAppleGlass: root.opticalGlass
             showShadow: true
         }
 
@@ -121,9 +146,17 @@ Item {
             anchors.fill: parent
             z: 0
             preventStealing: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: root.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-            onPressed: mouse => root.beginDrag(bgDragMouse, mouse.x, mouse.y)
-            onPositionChanged: mouse => { if (pressed) root.updateDrag(bgDragMouse, mouse.x, mouse.y); }
+            onPressed: mouse => {
+                if (mouse.button === Qt.RightButton) {
+                    const p = bgDragMouse.mapToItem(root.boardItem, mouse.x, mouse.y);
+                    ShellState.openDesktopMenu(p ? p.x : (root.x + mouse.x), p ? p.y : (root.y + mouse.y));
+                    return;
+                }
+                root.beginDrag(bgDragMouse, mouse.x, mouse.y);
+            }
+            onPositionChanged: mouse => { if (pressed && (mouse.buttons & Qt.LeftButton)) root.updateDrag(bgDragMouse, mouse.x, mouse.y); }
             onReleased: root.endDrag()
             onCanceled: root.endDrag()
         }
@@ -154,14 +187,24 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 preventStealing: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: root.isDragging ? Qt.ClosedHandCursor : Qt.SizeAllCursor
-                onPressed: mouse => root.beginDrag(gripMouse, mouse.x, mouse.y)
-                onPositionChanged: mouse => { if (pressed) root.updateDrag(gripMouse, mouse.x, mouse.y); }
+                onPressed: mouse => {
+                    if (mouse.button === Qt.RightButton) {
+                        const p = gripMouse.mapToItem(root.boardItem, mouse.x, mouse.y);
+                        ShellState.openDesktopMenu(p ? p.x : (root.x + mouse.x), p ? p.y : (root.y + mouse.y));
+                        return;
+                    }
+                    root.beginDrag(gripMouse, mouse.x, mouse.y);
+                }
+                onPositionChanged: mouse => { if (pressed && (mouse.buttons & Qt.LeftButton)) root.updateDrag(gripMouse, mouse.x, mouse.y); }
                 onReleased: root.endDrag()
                 onCanceled: root.endDrag()
-                onDoubleClicked: {
-                    root.isDragging = false;
-                    ShellState.resetWidgetPosition(root.widgetKey);
+                onDoubleClicked: mouse => {
+                    if (mouse.button === Qt.LeftButton) {
+                        root.isDragging = false;
+                        ShellState.resetWidgetPosition(root.widgetKey);
+                    }
                 }
             }
         }

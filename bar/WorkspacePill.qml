@@ -7,15 +7,20 @@ import "../components"
 
 Rectangle {
     id: root
+    readonly property bool lightBackdrop: glassBg.autoLightBackdrop
+    readonly property color glassTextPrimary: glassBg.adaptiveTextPrimary
+    readonly property color glassTextMuted: glassBg.adaptiveTextMuted
     height: 34
     radius: height / 2
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill)
     border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
     border.width: ShellState.glassEnabled ? 0 : 1
 
     LiquidGlassSurface {
+        id: glassBg
         radius: root.radius
         visible: ShellState.glassEnabled
+        textProtection: true
         accentColor: Theme.accentEmerald
     }
 
@@ -108,6 +113,7 @@ Rectangle {
                     LiquidGlassSurface {
                         radius: 7
                         visible: ShellState.plasticEnabled && (wsDot.isCurrent || mouseArea.containsMouse)
+                        lightBackdrop: root.lightBackdrop
                         accentColor: wsDot.isCurrent ? Theme.accentViolet : Theme.accentSky
                         hovered: mouseArea.containsMouse
                         pressed: mouseArea.pressed
@@ -140,8 +146,8 @@ Rectangle {
                         font.pixelSize: 9
                         font.bold: wsDot.isCurrent
                         color: wsDot.isCurrent
-                            ? (ShellState.plasticEnabled ? Theme.accentViolet : Theme.textOnAccent)
-                            : (mouseArea.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                            ? (ShellState.plasticEnabled ? glassBg.adaptiveAccent(Theme.accentViolet) : Theme.textOnAccent)
+                            : (mouseArea.containsMouse ? root.glassTextPrimary : root.glassTextMuted)
                         visible: wsDot.isCurrent || mouseArea.containsMouse
                     }
 

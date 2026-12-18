@@ -15,6 +15,7 @@ DraggableWidget {
     cardPadding: 18
     cardRadius: 20
     accentColor: Theme.accentCyan
+    opticalGlass: true
     defaultX: boardItem ? Math.max(12, boardItem.width - 360 - 48) : 1512
     defaultY: 76
 
@@ -109,8 +110,8 @@ DraggableWidget {
                     height: 24
                     implicitWidth: badgeRow.implicitWidth + 14
                     radius: 12
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -144,8 +145,8 @@ DraggableWidget {
                     height: 26
                     implicitWidth: toggleRow.implicitWidth + 4
                     radius: 6
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -160,7 +161,7 @@ DraggableWidget {
                             radius: 4
                             color: ShellState.plasticEnabled
                                 ? "transparent"
-                                : (!root.use24Hour ? Theme.accentViolet : (mouse12.containsMouse ? Theme.bgHover : "transparent"))
+                                : (!root.use24Hour ? Theme.accentViolet : (mouse12.containsMouse ? root.glassInnerCardHoverBg : "transparent"))
 
                             LiquidGlassSurface {
                                 radius: 4
@@ -180,7 +181,7 @@ DraggableWidget {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: !root.use24Hour ? (ShellState.plasticEnabled ? Theme.accentViolet : Theme.textOnAccent) : (mouse12.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                                color: !root.use24Hour ? (ShellState.plasticEnabled ? Theme.accentViolet : Theme.textOnAccent) : (mouse12.containsMouse ? root.glassTextPrimary : root.glassTextMuted)
                             }
 
                             MouseArea {
@@ -199,7 +200,7 @@ DraggableWidget {
                             radius: 4
                             color: ShellState.plasticEnabled
                                 ? "transparent"
-                                : (root.use24Hour ? Theme.accentViolet : (mouse24.containsMouse ? Theme.bgHover : "transparent"))
+                                : (root.use24Hour ? Theme.accentViolet : (mouse24.containsMouse ? root.glassInnerCardHoverBg : "transparent"))
 
                             LiquidGlassSurface {
                                 radius: 4
@@ -219,7 +220,7 @@ DraggableWidget {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: root.use24Hour ? (ShellState.plasticEnabled ? Theme.accentViolet : Theme.textOnAccent) : (mouse24.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                                color: root.use24Hour ? (ShellState.plasticEnabled ? Theme.accentViolet : Theme.textOnAccent) : (mouse24.containsMouse ? root.glassTextPrimary : root.glassTextMuted)
                             }
 
                             MouseArea {
@@ -240,10 +241,10 @@ DraggableWidget {
                     radius: 6
                     color: ShellState.plasticEnabled
                         ? "transparent"
-                        : (root.showCalendar ? Theme.accentViolet : (calMouse.containsMouse ? Theme.bgHover : Theme.bgPill))
+                        : (root.showCalendar ? Theme.accentViolet : (calMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassPillBg))
                     border.color: ShellState.plasticEnabled
                         ? "transparent"
-                        : (root.showCalendar ? Theme.accentViolet : Theme.borderDim)
+                        : (root.showCalendar ? Theme.accentViolet : root.glassInnerCardBorder)
                     border.width: ShellState.plasticEnabled ? 0 : 1
 
                     LiquidGlassSurface {
@@ -261,7 +262,7 @@ DraggableWidget {
                         size: 13
                         color: root.showCalendar
                             ? (ShellState.plasticEnabled ? Theme.accentViolet : Theme.textOnAccent)
-                            : (calMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                            : (calMouse.containsMouse ? root.glassTextPrimary : root.glassTextMuted)
                     }
 
                     // Calendar Event Notification Pip
@@ -275,7 +276,7 @@ DraggableWidget {
                         height: 14
                         radius: 7
                         color: Theme.accentAmber
-                        border.color: Theme.bgCard
+                        border.color: root.glassInnerCardBg
                         border.width: 1
 
                         Text {
@@ -320,7 +321,7 @@ DraggableWidget {
                         font.family: Theme.fontFamily
                         font.pixelSize: 58
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: root.glassTextPrimary
                     }
 
                     // Pulsing Colon
@@ -343,7 +344,7 @@ DraggableWidget {
                         font.family: Theme.fontFamily
                         font.pixelSize: 58
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: root.glassTextPrimary
                     }
 
                     // Side stack: AM/PM tag and Seconds pill
@@ -375,8 +376,8 @@ DraggableWidget {
                             implicitWidth: secText.implicitWidth + 10
                             height: 20
                             radius: 10
-                            color: Theme.bgPill
-                            border.color: Theme.borderDim
+                            color: root.glassPillBg
+                            border.color: root.glassInnerCardBorder
                             border.width: 1
 
                             Text {
@@ -415,7 +416,7 @@ DraggableWidget {
                     text: Qt.formatDate(root.now, "MMMM d, yyyy")
                     font.family: Theme.fontFamily
                     font.pixelSize: 14
-                    color: Theme.textSecondary
+                    color: root.glassTextSecondary
                 }
 
                 // Uptime Pill
@@ -426,8 +427,8 @@ DraggableWidget {
                     height: 22
                     implicitWidth: uptimeRow.implicitWidth + 16
                     radius: 11
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -447,7 +448,7 @@ DraggableWidget {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
-                            color: Theme.textSecondary
+                            color: root.glassTextSecondary
                         }
                     }
                 }
@@ -457,7 +458,7 @@ DraggableWidget {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: Theme.borderDim
+                color: root.glassInnerCardBorder
             }
 
             // Metadata Chips (Week Number, Day of Year, Local Timezone)
@@ -470,8 +471,8 @@ DraggableWidget {
                     Layout.fillWidth: true
                     height: 28
                     radius: 8
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -481,14 +482,14 @@ DraggableWidget {
                             text: "WK"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                         Text {
                             text: root.getWeekNumber()
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: root.glassTextPrimary
                         }
                     }
                 }
@@ -498,8 +499,8 @@ DraggableWidget {
                     Layout.fillWidth: true
                     height: 28
                     radius: 8
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -509,14 +510,14 @@ DraggableWidget {
                             text: "DAY"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                         Text {
                             text: root.getDayOfYear()
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: root.glassTextPrimary
                         }
                     }
                 }
@@ -526,8 +527,8 @@ DraggableWidget {
                     Layout.fillWidth: true
                     height: 28
                     radius: 8
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     RowLayout {
@@ -537,7 +538,7 @@ DraggableWidget {
                             text: "YR"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: root.glassTextMuted
                         }
                         Text {
                             text: Math.round((root.getDayOfYear() / 365) * 100) + "%"
@@ -554,7 +555,7 @@ DraggableWidget {
             Rectangle {
                 Layout.fillWidth: true
                 height: 1
-                color: Theme.borderDim
+                color: root.glassInnerCardBorder
             }
 
             // ── Today's Schedule & Future Events ──────────────────────
@@ -573,7 +574,7 @@ DraggableWidget {
                         width: 6
                         height: 6
                         radius: 3
-                        color: CalendarService.hasEventsToday ? Theme.accentAmber : Theme.textMuted
+                        color: CalendarService.hasEventsToday ? Theme.accentAmber : root.glassTextMuted
                     }
 
                     Text {
@@ -591,8 +592,8 @@ DraggableWidget {
                         height: 18
                         implicitWidth: schedCountTxt.implicitWidth + 10
                         radius: 9
-                        color: Theme.bgPill
-                        border.color: CalendarService.count > 0 ? Theme.accentAmber : Theme.borderDim
+                        color: root.glassPillBg
+                        border.color: CalendarService.count > 0 ? Theme.accentAmber : root.glassInnerCardBorder
                         border.width: 1
 
                         Text {
@@ -602,7 +603,7 @@ DraggableWidget {
                             font.family: Theme.fontMono
                             font.pixelSize: 8
                             font.bold: true
-                            color: CalendarService.count > 0 ? Theme.accentAmber : Theme.textMuted
+                            color: CalendarService.count > 0 ? Theme.accentAmber : root.glassTextMuted
                         }
                     }
 
@@ -611,13 +612,13 @@ DraggableWidget {
                         width: 18
                         height: 18
                         radius: 4
-                        color: refCalMouse.containsMouse ? Theme.bgHover : "transparent"
+                        color: refCalMouse.containsMouse ? root.glassInnerCardHoverBg : "transparent"
 
                         Text {
                             anchors.centerIn: parent
                             text: "↻"
                             font.pixelSize: 11
-                            color: refCalMouse.containsMouse ? Theme.accentAmber : Theme.textMuted
+                            color: refCalMouse.containsMouse ? Theme.accentAmber : root.glassTextMuted
 
                             RotationAnimation on rotation {
                                 running: CalendarService.loading
@@ -666,11 +667,11 @@ DraggableWidget {
                                 implicitHeight: evCol.implicitHeight + 14
                                 radius: 8
                                 color: evMouse.containsMouse
-                                    ? Qt.rgba(Theme.bgHover.r, Theme.bgHover.g, Theme.bgHover.b, 0.8)
-                                    : Qt.rgba(Theme.bgCard.r, Theme.bgCard.g, Theme.bgCard.b, 0.5)
+                                    ? Qt.rgba(root.glassInnerCardHoverBg.r, root.glassInnerCardHoverBg.g, root.glassInnerCardHoverBg.b, 0.8)
+                                    : Qt.rgba(root.glassInnerCardBg.r, root.glassInnerCardBg.g, root.glassInnerCardBg.b, 0.5)
                                 border.color: modelData.is_now
                                     ? Theme.accentEmerald
-                                    : (evMouse.containsMouse ? Theme.accentAmber : Theme.borderDim)
+                                    : (evMouse.containsMouse ? Theme.accentAmber : root.glassInnerCardBorder)
                                 border.width: 1
 
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
@@ -704,7 +705,7 @@ DraggableWidget {
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 11
                                                 font.bold: true
-                                                color: Theme.textPrimary
+                                                color: root.glassTextPrimary
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
                                             }
@@ -745,7 +746,7 @@ DraggableWidget {
                                                 text: "• " + modelData.location
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 9
-                                                color: Theme.textMuted
+                                                color: root.glassTextMuted
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
                                             }
@@ -771,8 +772,8 @@ DraggableWidget {
                     height: 34
                     radius: 8
                     visible: CalendarService.todayEvents.length === 0
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: root.glassPillBg
+                    border.color: root.glassInnerCardBorder
                     border.width: 1
 
                     Text {
@@ -780,7 +781,7 @@ DraggableWidget {
                         text: "🎉 No events scheduled for today"
                         font.family: Theme.fontMono
                         font.pixelSize: 9
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                     }
                 }
 
@@ -800,7 +801,7 @@ DraggableWidget {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                         Layout.topMargin: 4
                     }
 
@@ -830,7 +831,7 @@ DraggableWidget {
                                 text: modelData.title
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
-                                color: Theme.textSecondary
+                                color: root.glassTextSecondary
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                             }
@@ -839,7 +840,7 @@ DraggableWidget {
                                 text: modelData.time_str
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
-                                color: Theme.textMuted
+                                color: root.glassTextMuted
                             }
                         }
                     }
@@ -854,7 +855,7 @@ DraggableWidget {
                         text: "Calendar • " + (CalendarService.status === "offline" ? "Offline" : "Synced")
                         font.family: Theme.fontMono
                         font.pixelSize: 9
-                        color: Theme.textMuted
+                        color: root.glassTextMuted
                     }
 
                     Item { Layout.fillWidth: true }
@@ -864,7 +865,7 @@ DraggableWidget {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: openCalM.containsMouse ? Theme.accentCyan : Theme.textMuted
+                        color: openCalM.containsMouse ? Theme.accentCyan : root.glassTextMuted
 
                         MouseArea {
                             id: openCalM

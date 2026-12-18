@@ -8,15 +8,21 @@ import "../components"
 
 Rectangle {
     id: root
+    readonly property bool lightBackdrop: glassBg.autoLightBackdrop
+    readonly property color glassTextPrimary: glassBg.adaptiveTextPrimary
+    readonly property color glassTextSecondary: glassBg.adaptiveTextSecondary
+    readonly property color glassTextMuted: glassBg.adaptiveTextMuted
     height: 34
     radius: height / 2
-    color: ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill
+    color: ShellState.appleGlassEnabled ? "transparent" : (ShellState.glassEnabled ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, 0.48) : Theme.bgPill)
     border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
     border.width: ShellState.glassEnabled ? 0 : 1
 
     LiquidGlassSurface {
+        id: glassBg
         radius: root.radius
         visible: ShellState.glassEnabled
+        textProtection: true
         accentColor: Theme.accentSky
     }
 
@@ -60,13 +66,13 @@ Rectangle {
                     text: "CPU"
                     font.family: Theme.fontMono
                     font.pixelSize: 10
-                    color: cpuMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                    color: cpuMouse.containsMouse ? root.glassTextPrimary : root.glassTextMuted
                 }
                 Text {
                     text: SystemStats.cpuPercent + "%"
                     font.family: Theme.fontMono
                     font.pixelSize: 11
-                    color: SystemStats.cpuPercent > 80 ? Theme.accentRose : (SystemStats.cpuPercent > 50 ? Theme.accentAmber : Theme.accentSky)
+                    color: glassBg.adaptiveAccent(SystemStats.cpuPercent > 80 ? Theme.accentRose : (SystemStats.cpuPercent > 50 ? Theme.accentAmber : Theme.accentSky))
                 }
             }
 
@@ -131,7 +137,7 @@ Rectangle {
                     text: memMetric.memMode === 0 ? "RAM" : "SWP"
                     font.family: Theme.fontMono
                     font.pixelSize: 10
-                    color: labelMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                    color: labelMouse.containsMouse ? root.glassTextPrimary : root.glassTextMuted
 
                     MouseArea {
                         id: labelMouse
@@ -152,9 +158,9 @@ Rectangle {
                     font.pixelSize: 11
                     color: {
                         if (memMetric.memMode === 0) {
-                            return SystemStats.memPercent > 85 ? Theme.accentRose : (SystemStats.memPercent > 70 ? Theme.accentAmber : Theme.accentEmerald);
+                            return glassBg.adaptiveAccent(SystemStats.memPercent > 85 ? Theme.accentRose : (SystemStats.memPercent > 70 ? Theme.accentAmber : Theme.accentEmerald));
                         } else {
-                            return SystemStats.swapPercent > 80 ? Theme.accentRose : (SystemStats.swapPercent > 50 ? Theme.accentAmber : Theme.accentEmerald);
+                            return glassBg.adaptiveAccent(SystemStats.swapPercent > 80 ? Theme.accentRose : (SystemStats.swapPercent > 50 ? Theme.accentAmber : Theme.accentEmerald));
                         }
                     }
 
@@ -243,7 +249,7 @@ Rectangle {
                     text: netMetric.displayMode === 0 ? SystemStats.netDown : SystemStats.netUp
                     font.family: Theme.fontMono
                     font.pixelSize: 11
-                    color: netMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                    color: netMouse.containsMouse ? root.glassTextPrimary : root.glassTextSecondary
                 }
             }
 
@@ -303,14 +309,14 @@ Rectangle {
                 Icon {
                     name: "sparkles"
                     size: 11
-                    color: AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet
+                    color: glassBg.adaptiveAccent(AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet)
                 }
 
                 Text {
                     text: agyMetric.displayMode === 0 ? "5h" : (agyMetric.displayMode === 1 ? "Wk" : "Ctx")
                     font.family: Theme.fontFamily
                     font.pixelSize: 10
-                    color: AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet
+                    color: glassBg.adaptiveAccent(AntigravityService.isActive ? Theme.accentCyan : Theme.accentViolet)
                 }
 
                 Text {
@@ -327,11 +333,11 @@ Rectangle {
                     font.pixelSize: 11
                     color: {
                         if (agyMetric.displayMode === 0) {
-                            return AntigravityService.gemini5hRemaining < 20 ? Theme.accentRose : (AntigravityService.gemini5hRemaining < 50 ? Theme.accentAmber : Theme.accentCyan);
+                            return glassBg.adaptiveAccent(AntigravityService.gemini5hRemaining < 20 ? Theme.accentRose : (AntigravityService.gemini5hRemaining < 50 ? Theme.accentAmber : Theme.accentCyan));
                         } else if (agyMetric.displayMode === 1) {
-                            return AntigravityService.geminiWeeklyRemaining < 20 ? Theme.accentRose : (AntigravityService.geminiWeeklyRemaining < 50 ? Theme.accentAmber : Theme.accentCyan);
+                            return glassBg.adaptiveAccent(AntigravityService.geminiWeeklyRemaining < 20 ? Theme.accentRose : (AntigravityService.geminiWeeklyRemaining < 50 ? Theme.accentAmber : Theme.accentCyan));
                         } else {
-                            return AntigravityService.contextPercent > 80 ? Theme.accentRose : (AntigravityService.contextPercent > 50 ? Theme.accentAmber : Theme.accentCyan);
+                            return glassBg.adaptiveAccent(AntigravityService.contextPercent > 80 ? Theme.accentRose : (AntigravityService.contextPercent > 50 ? Theme.accentAmber : Theme.accentCyan));
                         }
                     }
                 }
@@ -406,9 +412,9 @@ Rectangle {
                     size: 13
                     color: {
                         if (outputMetric.displayMode === 0) {
-                            return AudioService.muted ? Theme.accentRose : (outputMouse.containsMouse ? Theme.accentCyan : Theme.textSecondary);
+                            return AudioService.muted ? Theme.accentRose : (outputMouse.containsMouse ? Theme.accentCyan : root.glassTextSecondary);
                         } else {
-                            return outputMouse.containsMouse ? Theme.accentAmber : Theme.textSecondary;
+                            return outputMouse.containsMouse ? Theme.accentAmber : root.glassTextSecondary;
                         }
                     }
                 }
@@ -425,9 +431,9 @@ Rectangle {
                     font.pixelSize: 11
                     color: {
                         if (outputMetric.displayMode === 0) {
-                            return AudioService.muted ? Theme.accentRose : (outputMouse.containsMouse ? Theme.accentCyan : Theme.textSecondary);
+                            return AudioService.muted ? Theme.accentRose : (outputMouse.containsMouse ? Theme.accentCyan : root.glassTextSecondary);
                         } else {
-                            return outputMouse.containsMouse ? Theme.accentAmber : Theme.textSecondary;
+                            return outputMouse.containsMouse ? Theme.accentAmber : root.glassTextSecondary;
                         }
                     }
                 }
@@ -508,14 +514,14 @@ Rectangle {
                 Icon {
                     name: BatteryService.isCharging ? "battery-charging" : (BatteryService.percentage <= 20 ? "battery-warning" : "battery")
                     size: 13
-                    color: BatteryService.isCharging ? Theme.accentEmerald : (BatteryService.percentage <= 20 ? Theme.accentRose : (BatteryService.percentage <= 40 ? Theme.accentAmber : Theme.textSecondary))
+                    color: BatteryService.isCharging ? glassBg.adaptiveAccent(Theme.accentEmerald) : (BatteryService.percentage <= 20 ? glassBg.adaptiveAccent(Theme.accentRose) : (BatteryService.percentage <= 40 ? glassBg.adaptiveAccent(Theme.accentAmber) : root.glassTextSecondary))
                 }
 
                 Text {
                     text: BatteryService.displayText
                     font.family: Theme.fontMono
                     font.pixelSize: 11
-                    color: BatteryService.isCharging ? Theme.accentEmerald : (BatteryService.percentage <= 20 ? Theme.accentRose : (BatteryService.percentage <= 40 ? Theme.accentAmber : Theme.textSecondary))
+                    color: BatteryService.isCharging ? glassBg.adaptiveAccent(Theme.accentEmerald) : (BatteryService.percentage <= 20 ? glassBg.adaptiveAccent(Theme.accentRose) : (BatteryService.percentage <= 40 ? glassBg.adaptiveAccent(Theme.accentAmber) : root.glassTextSecondary))
                 }
             }
 
