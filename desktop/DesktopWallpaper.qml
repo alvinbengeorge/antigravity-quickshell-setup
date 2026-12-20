@@ -453,6 +453,36 @@ PanelWindow {
         }
     }
 
+    // Live Ambient Atmosphere Shader (Aurora / Rain / Motes — zero cost when OFF or in Lite Mode)
+    ShaderEffect {
+        id: atmosphereLayer
+        anchors.fill: parent
+        z: 6
+        readonly property bool isActive: !ShellState.liteMode && WallpaperService.atmosphereMode !== "off"
+        visible: isActive
+
+        property real uTime: 0.0
+        property real uMode: {
+            const m = WallpaperService.atmosphereMode;
+            if (m === "rain") return 1.0;
+            if (m === "motes") return 2.0;
+            return 0.0;
+        }
+        property vector2d uResolution: Qt.vector2d(Math.max(1, width), Math.max(1, height))
+        property color uAccentA: Theme.accentCyan
+        property color uAccentB: Theme.accentViolet
+
+        NumberAnimation on uTime {
+            from: 0
+            to: 1000
+            duration: 1000000
+            loops: Animation.Infinite
+            running: atmosphereLayer.isActive
+        }
+
+        fragmentShader: Qt.resolvedUrl("ambient_atmosphere.frag.qsb")
+    }
+
     // React to wallpaper source changes
     Connections {
         target: WallpaperService

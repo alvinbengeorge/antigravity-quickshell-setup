@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import "../theme"
 import "../services"
 import "../components"
@@ -30,12 +31,14 @@ PanelWindow {
     property real cursorAngle: 0
     property bool isFiring: false
     property bool hasPositioned: false
+    property string activeAppClass: ""
 
     onActiveSliceChanged: pieCanvas.requestPaint()
     onCursorAngleChanged: if (activeSlice >= 0) pieCanvas.requestPaint()
 
     onVisibleChanged: {
         if (visible) {
+            activeAppClass = String((Hyprland.activeToplevel && Hyprland.activeToplevel.class) || "").toLowerCase();
             hasPositioned = false;
             pieContainer.x = (pieWindow.width - pieContainer.width) / 2;
             pieContainer.y = (pieWindow.height - pieContainer.height) / 2;
@@ -51,8 +54,11 @@ PanelWindow {
         }
     }
 
-    // ── 8 Radial Slices Definition ──────────────────────────────────────────
-    readonly property var slices: [
+    // ── Context-Aware 8 Radial Slices ───────────────────────────────────────
+    readonly property bool isBrowserApp: /chrome|brave|firefox|chromium|zen/.test(activeAppClass)
+    readonly property bool isTerminalApp: /kitty|alacritty|ghostty|foot|wezterm/.test(activeAppClass)
+
+    readonly property var baseSlices: [
         {
             id: "throw_mon",
             num: "1",
@@ -150,6 +156,22 @@ PanelWindow {
             }
         }
     ]
+
+    readonly property var slices: {
+        const list = baseSlices.slice();
+        if (isBrowserApp) {
+            list[0] = { id: "br_new", num: "1", icon: "plus", label: "NEW TAB", shortLabel: "NEW TAB", desc: "Open new browser tab (Ctrl+T)", color: Theme.accentCyan, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "20:1", "20:0", "29:0"]); } };
+            list[1] = { id: "br_reopen", num: "2", icon: "refresh-cw", label: "REOPEN TAB", shortLabel: "REOPEN", desc: "Restore closed tab (Ctrl+Shift+T)", color: Theme.accentSky, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "42:1", "20:1", "20:0", "42:0", "29:0"]); } };
+            list[2] = { id: "br_reload", num: "3", icon: "globe", label: "RELOAD PAGE", shortLabel: "RELOAD", desc: "Refresh active tab (Ctrl+R)", color: Theme.accentEmerald, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "19:1", "19:0", "29:0"]); } };
+            list[3] = { id: "br_dev", num: "4", icon: "code", label: "DEVTOOLS", shortLabel: "DEVTOOLS", desc: "Inspect page (Ctrl+Shift+I)", color: Theme.accentViolet, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "42:1", "23:1", "23:0", "42:0", "29:0"]); } };
+        } else if (isTerminalApp) {
+            list[0] = { id: "tm_btop", num: "1", icon: "cpu", label: "OPEN BTOP", shortLabel: "BTOP", desc: "Launch btop in Kitty", color: Theme.accentEmerald, action: function() { Quickshell.execDetached(["kitty", "-e", "btop"]); } };
+            list[1] = { id: "tm_mon", num: "2", icon: "activity", label: "SYSTEM MONITOR", shortLabel: "MONITOR", desc: "Open Quickshell monitor", color: Theme.accentSky, action: function() { ShellState.toggleSystemMonitor("ram"); } };
+            list[2] = { id: "tm_teams", num: "3", icon: "message-square", label: "TEAMS PANEL", shortLabel: "TEAMS", desc: "Open native Teams HUD", color: Theme.accentCyan, action: function() { ShellState.toggleTeams(); } };
+            list[3] = { id: "tm_run", num: "4", icon: "terminal", label: "TASK RUNNER", shortLabel: "TASKS", desc: "Run saved dev scripts", color: Theme.accentAmber, action: function() { ShellState.toggleRunner(); } };
+        }
+        return list;
+    }
 
     function executeSlice(idx) {
         if (idx < 0 || idx >= slices.length || isFiring) return;

@@ -42,10 +42,12 @@ DraggableWidget {
         property color accentColor: root.glassTextMuted
         property real columnHeight: 420
 
-        radius: 10
-        color: Qt.rgba(root.glassInnerCardBg.r, root.glassInnerCardBg.g, root.glassInnerCardBg.b, ShellState.plasticEnabled ? 0.54 : 0.88)
-        border.color: Qt.rgba(kCol.accentColor.r, kCol.accentColor.g, kCol.accentColor.b, 0.32)
-        border.width: 1
+        radius: ShellState.materialEnabled ? 18 : 10
+        color: ShellState.materialEnabled
+            ? Theme.m3SurfaceLow
+            : Qt.rgba(root.glassInnerCardBg.r, root.glassInnerCardBg.g, root.glassInnerCardBg.b, ShellState.plasticEnabled ? 0.54 : 0.88)
+        border.color: ShellState.materialEnabled ? "transparent" : Qt.rgba(kCol.accentColor.r, kCol.accentColor.g, kCol.accentColor.b, 0.32)
+        border.width: ShellState.materialEnabled ? 0 : 1
         height: kCol.columnHeight
         Layout.preferredHeight: kCol.columnHeight
         Layout.fillHeight: false
@@ -139,12 +141,16 @@ DraggableWidget {
                     required property int index
                     property color accentColor: kCol.accentColor
 
+                    readonly property int _cnt: kListView.count
                     width: kListView.width - (kListView.contentHeight > kListView.height ? 8 : 0)
                     implicitHeight: kCardCol.implicitHeight + 14
-                    radius: 8
+                    topLeftRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
+                    topRightRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
+                    bottomLeftRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
+                    bottomRightRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
                     color: kMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
-                    border.color: kMouse.containsMouse ? kCard.accentColor : root.glassInnerCardBorder
-                    border.width: 1
+                    border.color: ShellState.materialEnabled ? "transparent" : (kMouse.containsMouse ? kCard.accentColor : root.glassInnerCardBorder)
+                    border.width: ShellState.materialEnabled ? 0 : 1
 
                     ColumnLayout {
                         id: kCardCol

@@ -19,6 +19,7 @@ Singleton {
     property real parallaxStrength: 1.0
     property string transitionType: "ripple" // "ripple", "wipe", "zoom", "burn", "fade"
     property int autoSwitchSeconds: 0 // 0 = OFF, 30, 60, 300, 600, 900
+    property string atmosphereMode: "off" // "off", "aurora", "rain", "motes"
     property bool liteModeActive: false
     readonly property bool parallaxActive: parallaxEnabled && !liteModeActive
 
@@ -86,6 +87,9 @@ Singleton {
             if (wpAdapter.autoSwitchSeconds !== undefined) {
                 root.autoSwitchSeconds = wpAdapter.autoSwitchSeconds;
             }
+            if (wpAdapter.atmosphereMode) {
+                root.atmosphereMode = wpAdapter.atmosphereMode;
+            }
             root.isLoaded = true;
         }
         onLoadFailed: error => {
@@ -97,6 +101,7 @@ Singleton {
             wpAdapter.parallaxStrength = root.parallaxStrength;
             wpAdapter.transitionType = root.transitionType;
             wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
+            wpAdapter.atmosphereMode = root.atmosphereMode;
             wpWriteTimer.restart();
         }
 
@@ -109,6 +114,7 @@ Singleton {
             property real parallaxStrength: 1.0
             property string transitionType: "ripple"
             property int autoSwitchSeconds: 0
+            property string atmosphereMode: "off"
         }
     }
 
@@ -121,6 +127,7 @@ Singleton {
         wpAdapter.parallaxStrength = root.parallaxStrength;
         wpAdapter.transitionType = root.transitionType;
         wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
+        wpAdapter.atmosphereMode = root.atmosphereMode;
         wpWriteTimer.restart();
     }
 
@@ -130,6 +137,7 @@ Singleton {
     onParallaxStrengthChanged: saveState()
     onTransitionTypeChanged: saveState()
     onAutoSwitchSecondsChanged: saveState()
+    onAtmosphereModeChanged: saveState()
     onFitModeChanged: {
         saveState();
         Qt.callLater(refreshLumaGrid);
@@ -201,6 +209,18 @@ Singleton {
         const allowed = [0, 30, 60, 300, 600, 900];
         const idx = allowed.indexOf(root.autoSwitchSeconds);
         root.autoSwitchSeconds = allowed[(idx + 1) % allowed.length];
+    }
+
+    function setAtmosphereMode(m) {
+        if (["off", "aurora", "rain", "motes"].includes(m)) {
+            root.atmosphereMode = m;
+        }
+    }
+
+    function cycleAtmosphereMode() {
+        const modes = ["off", "aurora", "rain", "motes"];
+        const idx = modes.indexOf(root.atmosphereMode || "off");
+        root.atmosphereMode = modes[(idx + 1) % modes.length];
     }
 
     Timer {

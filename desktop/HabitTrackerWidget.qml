@@ -114,16 +114,23 @@ DraggableWidget {
             spacing: 6
 
             Rectangle {
-                width: 24
-                height: 24
-                radius: 12
-                color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.14)
-                border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentEmerald
-                border.width: ShellState.plasticEnabled ? 0 : 1
+                width: 26
+                height: 26
+                radius: 13
+                color: (ShellState.plasticEnabled || ShellState.materialEnabled) ? "transparent" : Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.14)
+                border.color: (ShellState.plasticEnabled || ShellState.materialEnabled) ? "transparent" : Theme.accentEmerald
+                border.width: (ShellState.plasticEnabled || ShellState.materialEnabled) ? 0 : 1
+
+                MaterialShape {
+                    anchors.fill: parent
+                    visible: ShellState.materialEnabled
+                    shapeType: "clover"
+                    fillColor: Theme.m3SecondaryContainer
+                }
 
                 LiquidGlassSurface {
-                    radius: 12
-                    visible: ShellState.plasticEnabled
+                    radius: 13
+                    visible: ShellState.plasticEnabled && !ShellState.materialEnabled
                     lightBackdrop: root.lightBackdrop
                     accentColor: Theme.accentEmerald
                     showShadow: false
@@ -133,7 +140,9 @@ DraggableWidget {
                     anchors.centerIn: parent
                     name: "check"
                     size: 12
-                    color: root.lightBackdrop ? Qt.darker(Theme.accentEmerald, 2.0) : Theme.accentEmerald
+                    color: ShellState.materialEnabled
+                        ? Theme.m3OnSecondaryContainer
+                        : (root.lightBackdrop ? Qt.darker(Theme.accentEmerald, 2.0) : Theme.accentEmerald)
                 }
             }
 
@@ -241,21 +250,30 @@ DraggableWidget {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 6
+            spacing: ShellState.materialEnabled ? 3 : 6
             model: root.habits
 
             delegate: Rectangle {
                 required property var modelData
                 required property int index
+                readonly property int _cnt: ListView.view ? ListView.view.count : 1
                 width: ListView.view.width
                 height: 38
-                radius: 10
-                color: hMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
+                topLeftRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                topRightRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                bottomLeftRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                bottomRightRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                color: {
+                    const todayDone = modelData.done && modelData.done[root.dateKey(0)];
+                    if (ShellState.materialEnabled && todayDone) return Theme.m3SecondaryContainer;
+                    return hMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg;
+                }
                 border.color: {
                     const todayDone = modelData.done && modelData.done[root.dateKey(0)];
+                    if (ShellState.materialEnabled) return "transparent";
                     return todayDone ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.50) : root.glassInnerCardBorder;
                 }
-                border.width: 1
+                border.width: ShellState.materialEnabled ? 0 : 1
 
                 readonly property bool todayDone: !!(modelData.done && modelData.done[root.dateKey(0)])
                 readonly property int streak: root.streakFor(modelData)

@@ -39,6 +39,8 @@ Singleton {
     property bool desktopJiraVisible: true
     property bool desktopHabitsVisible: true
     property bool desktopHnVisible: true
+    property bool desktopFocusVisible: true
+    property bool widgetsLocked: false
     property bool desktopContextMenuOpen: false
     property real desktopContextMenuX: 120
     property real desktopContextMenuY: 120
@@ -50,15 +52,20 @@ Singleton {
     property bool skyboxEnabled: false
     property bool liteMode: false
     property bool plasticMode: true
-    property string glassStyle: "plastic" // "plastic" | "appleGlass"
+    property string glassStyle: "plastic" // "plastic" | "appleGlass" | "material"
     property var widgetPositions: ({})
     property var recentTimeCities: []
     property int focusTimerRemainingSec: 0
+    property int focusTimerTotalSec: 1500
     property bool focusTimerRunning: false
+    property bool focusTimerPaused: false
+    property bool focusAutoDnd: true
+    property bool _focusEnabledDnd: false
     property string focusTimerLabel: "Focus"
     property alias glassButtons: root.plasticMode
     readonly property bool plasticEnabled: plasticMode && !liteMode
     readonly property bool appleGlassEnabled: plasticEnabled && (glassStyle === "appleGlass")
+    readonly property bool materialEnabled: plasticEnabled && (glassStyle === "material")
     readonly property alias glassEnabled: root.plasticEnabled
 
     // ── Settings persistence ──────────────────────────────────────────────
@@ -88,6 +95,8 @@ Singleton {
     onDesktopJiraVisibleChanged:         Qt.callLater(root.saveShellSettings)
     onDesktopHabitsVisibleChanged:       Qt.callLater(root.saveShellSettings)
     onDesktopHnVisibleChanged:           Qt.callLater(root.saveShellSettings)
+    onDesktopFocusVisibleChanged:        Qt.callLater(root.saveShellSettings)
+    onWidgetsLockedChanged:              Qt.callLater(root.saveShellSettings)
     onFontPresetChanged: {
         Theme.fontPreset = root.fontPreset;
         Qt.callLater(root.saveShellSettings);
@@ -108,6 +117,8 @@ Singleton {
             desktopJiraVisible: root.desktopJiraVisible,
             desktopHabitsVisible: root.desktopHabitsVisible,
             desktopHnVisible: root.desktopHnVisible,
+            desktopFocusVisible: root.desktopFocusVisible,
+            widgetsLocked: root.widgetsLocked,
             widgetPositions: root.widgetPositions,
             recentTimeCities: root.recentTimeCities
         }, null, 2);
@@ -167,11 +178,16 @@ Singleton {
         id: focusCountdownTimer
         interval: 1000
         repeat: true
-        running: root.focusTimerRunning && root.focusTimerRemainingSec > 0
+        running: root.focusTimerRunning && !root.focusTimerPaused && root.focusTimerRemainingSec > 0
         onTriggered: {
             if (root.focusTimerRemainingSec <= 1) {
                 root.focusTimerRemainingSec = 0;
                 root.focusTimerRunning = false;
+                root.focusTimerPaused = false;
+                if (root._focusEnabledDnd) {
+                    root._focusEnabledDnd = false;
+                    if (NotificationService.dnd) NotificationService.toggleDnd();
+                }
                 const label = root.focusTimerLabel || "Focus";
                 OsdService.show("custom", "Done!", 1.0, "clock", `${label} Complete`, Theme.accentEmerald, false);
                 Quickshell.execDetached([
@@ -194,18 +210,45 @@ Singleton {
 
     function startFocusTimer(seconds, label) {
         const secs = Math.max(1, Math.round(seconds));
+        root.focusTimerTotalSec = secs;
         root.focusTimerRemainingSec = secs;
         root.focusTimerLabel = label || "Focus";
+        root.focusTimerPaused = false;
         root.focusTimerRunning = true;
+        if (root.focusAutoDnd && root.focusTimerLabel !== "Break" && !NotificationService.dnd) {
+            root._focusEnabledDnd = true;
+            NotificationService.toggleDnd();
+        }
         const mins = Math.floor(secs / 60);
         const remS = secs % 60;
         const durStr = mins > 0 ? (remS > 0 ? `${mins}m ${remS}s` : `${mins}m`) : `${remS}s`;
         OsdService.show("custom", durStr, 1.0, "clock", `${root.focusTimerLabel} Started`, Theme.accentCyan, false);
     }
 
+    function pauseFocusTimer() {
+        if (root.focusTimerRunning) root.focusTimerPaused = true;
+    }
+
+    function resumeFocusTimer() {
+        if (root.focusTimerRunning && root.focusTimerRemainingSec > 0) root.focusTimerPaused = false;
+    }
+
+    function toggleFocusTimerPause() {
+        if (!root.focusTimerRunning) {
+            root.startFocusTimer(root.focusTimerTotalSec > 0 ? root.focusTimerTotalSec : 1500, root.focusTimerLabel || "Focus");
+        } else {
+            root.focusTimerPaused = !root.focusTimerPaused;
+        }
+    }
+
     function stopFocusTimer() {
         root.focusTimerRunning = false;
+        root.focusTimerPaused = false;
         root.focusTimerRemainingSec = 0;
+        if (root._focusEnabledDnd) {
+            root._focusEnabledDnd = false;
+            if (NotificationService.dnd) NotificationService.toggleDnd();
+        }
     }
 
     // Load on startup
@@ -223,7 +266,7 @@ Singleton {
                         if (typeof data.use24Hour === "boolean")    root.use24Hour = data.use24Hour;
                         if (typeof data.showCalendar === "boolean") root.clockShowCalendar = data.showCalendar;
                         if (typeof data.glassButtons === "boolean") root.glassButtons = data.glassButtons;
-                        if (typeof data.glassStyle === "string" && (data.glassStyle === "plastic" || data.glassStyle === "appleGlass")) {
+                        if (typeof data.glassStyle === "string" && (data.glassStyle === "plastic" || data.glassStyle === "appleGlass" || data.glassStyle === "material")) {
                             root.glassStyle = data.glassStyle;
                         }
                         if (typeof data.fontPreset === "string")   root.fontPreset = data.fontPreset;
@@ -234,6 +277,8 @@ Singleton {
                         if (typeof data.desktopJiraVisible === "boolean") root.desktopJiraVisible = data.desktopJiraVisible;
                         if (typeof data.desktopHabitsVisible === "boolean") root.desktopHabitsVisible = data.desktopHabitsVisible;
                         if (typeof data.desktopHnVisible === "boolean") root.desktopHnVisible = data.desktopHnVisible;
+                        if (typeof data.desktopFocusVisible === "boolean") root.desktopFocusVisible = data.desktopFocusVisible;
+                        if (typeof data.widgetsLocked === "boolean") root.widgetsLocked = data.widgetsLocked;
                         if (data.widgetPositions && typeof data.widgetPositions === "object") {
                             root.widgetPositions = data.widgetPositions;
                         }
@@ -283,23 +328,31 @@ Singleton {
     }
 
     function setGlassStyle(style) {
-        const next = (style === "appleGlass" || style === "glass") ? "appleGlass" : "plastic";
+        let next = "plastic";
+        if (style === "appleGlass" || style === "glass") next = "appleGlass";
+        else if (style === "material" || style === "m3") next = "material";
         if (root.glassStyle === next) return;
         root.glassStyle = next;
         if (!root.plasticMode) root.plasticMode = true;
+        const label = next === "appleGlass" ? "Glass" : (next === "material" ? "Material" : "Plastic");
+        const desc = next === "appleGlass"
+            ? "Optical Snell refraction & caustics active"
+            : (next === "material" ? "Tonal Material You expressive surfaces active" : "Translucent glossy plastic shader active");
         OsdService.show(
             "custom",
-            next === "appleGlass" ? "Glass" : "Plastic",
+            label,
             1.0,
             "sparkles",
-            next === "appleGlass" ? "Optical Snell refraction & caustics active" : "Translucent glossy plastic shader active",
+            desc,
             Theme.accentCyan,
             false
         );
     }
 
     function toggleGlassStyle() {
-        root.setGlassStyle(root.glassStyle === "appleGlass" ? "plastic" : "appleGlass");
+        const order = ["plastic", "appleGlass", "material"];
+        const idx = order.indexOf(root.glassStyle);
+        root.setGlassStyle(order[(idx + 1) % order.length]);
     }
 
     function toggleTimeFormat() {
@@ -345,6 +398,14 @@ Singleton {
 
     function toggleDesktopHn() {
         root.desktopHnVisible = !root.desktopHnVisible;
+    }
+
+    function toggleDesktopFocus() {
+        root.desktopFocusVisible = !root.desktopFocusVisible;
+    }
+
+    function toggleWidgetsLocked() {
+        root.widgetsLocked = !root.widgetsLocked;
     }
 
     function openDesktopMenu(mx, my) {
@@ -754,6 +815,15 @@ Singleton {
     }
 
     IpcHandler {
+        target: "focus"
+        function toggle(): void { root.toggleDesktopFocus(); }
+        function show(): void { root.desktopFocusVisible = true; }
+        function hide(): void { root.desktopFocusVisible = false; }
+        function start(minutes: int): void { root.startFocusTimer((minutes > 0 ? minutes : 25) * 60, "Focus"); }
+        function stop(): void { root.stopFocusTimer(); }
+    }
+
+    IpcHandler {
         target: "agenda"
         function toggle(): void { root.clockShowCalendar = !root.clockShowCalendar; }
         function show(): void { root.clockShowCalendar = true; }
@@ -850,6 +920,8 @@ Singleton {
         function cycleTransition(): void { WallpaperService.cycleTransitionType(); }
         function autoSwitch(seconds: int): void { WallpaperService.setAutoSwitchSeconds(seconds); }
         function cycleAutoSwitch(): void { WallpaperService.cycleAutoSwitch(); }
+        function atmosphere(mode: string): void { WallpaperService.setAtmosphereMode(mode); }
+        function cycleAtmosphere(): void { WallpaperService.cycleAtmosphereMode(); }
     }
 
     IpcHandler {

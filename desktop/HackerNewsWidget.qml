@@ -82,16 +82,23 @@ DraggableWidget {
             spacing: 6
 
             Rectangle {
-                width: 24
-                height: 24
-                radius: 12
-                color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.14)
-                border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentAmber
-                border.width: ShellState.plasticEnabled ? 0 : 1
+                width: 26
+                height: 26
+                radius: 13
+                color: (ShellState.plasticEnabled || ShellState.materialEnabled) ? "transparent" : Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.14)
+                border.color: (ShellState.plasticEnabled || ShellState.materialEnabled) ? "transparent" : Theme.accentAmber
+                border.width: (ShellState.plasticEnabled || ShellState.materialEnabled) ? 0 : 1
+
+                MaterialShape {
+                    anchors.fill: parent
+                    visible: ShellState.materialEnabled
+                    shapeType: "cookie8"
+                    fillColor: Theme.m3PrimaryContainer
+                }
 
                 LiquidGlassSurface {
-                    radius: 12
-                    visible: ShellState.plasticEnabled
+                    radius: 13
+                    visible: ShellState.plasticEnabled && !ShellState.materialEnabled
                     lightBackdrop: root.lightBackdrop
                     accentColor: Theme.accentAmber
                     showShadow: false
@@ -103,7 +110,9 @@ DraggableWidget {
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     font.bold: true
-                    color: root.lightBackdrop ? Qt.darker(Theme.accentAmber, 2.0) : Theme.accentAmber
+                    color: ShellState.materialEnabled
+                        ? Theme.m3OnPrimaryContainer
+                        : (root.lightBackdrop ? Qt.darker(Theme.accentAmber, 2.0) : Theme.accentAmber)
                 }
             }
 
@@ -156,18 +165,22 @@ DraggableWidget {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 5
+            spacing: ShellState.materialEnabled ? 3 : 5
             model: root.stories
 
             delegate: Rectangle {
                 required property var modelData
                 required property int index
+                readonly property int _cnt: ListView.view ? ListView.view.count : 1
                 width: ListView.view.width
                 height: Math.max(36, storyCol.implicitHeight + 10)
-                radius: 10
+                topLeftRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                topRightRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                bottomLeftRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
+                bottomRightRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 10
                 color: sMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
-                border.color: sMouse.containsMouse ? Theme.accentAmber : root.glassInnerCardBorder
-                border.width: 1
+                border.color: ShellState.materialEnabled ? "transparent" : (sMouse.containsMouse ? Theme.accentAmber : root.glassInnerCardBorder)
+                border.width: ShellState.materialEnabled ? 0 : 1
 
                 MouseArea {
                     id: sMouse

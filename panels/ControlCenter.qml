@@ -290,22 +290,41 @@ PanelWindow {
                             anchors.bottomMargin: 8
                             spacing: 8
 
-                            // Left Button: Dedicated Wi-Fi Radio Toggle
+                            // Left Button: Dedicated Wi-Fi Radio Toggle (morphs in Material mode)
                             Rectangle {
-                                width: 34
-                                height: 34
+                                width: ShellState.materialEnabled ? 38 : 34
+                                height: ShellState.materialEnabled ? 38 : 34
                                 radius: 9
-                                color: NetworkService.wifiEnabled
-                                    ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22)
-                                    : (wifiRadioMouse.containsMouse ? Theme.bgHover : Theme.bgBase)
-                                border.color: NetworkService.wifiEnabled ? Theme.accentCyan : Theme.borderDim
-                                border.width: 1
+                                color: ShellState.materialEnabled
+                                    ? "transparent"
+                                    : (NetworkService.wifiEnabled
+                                        ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22)
+                                        : (wifiRadioMouse.containsMouse ? Theme.bgHover : Theme.bgBase))
+                                border.color: ShellState.materialEnabled
+                                    ? "transparent"
+                                    : (NetworkService.wifiEnabled ? Theme.accentCyan : Theme.borderDim)
+                                border.width: ShellState.materialEnabled ? 0 : 1
+
+                                MaterialShape {
+                                    anchors.fill: parent
+                                    visible: ShellState.materialEnabled
+                                    shapeType: wifiRadioMouse.pressed ? "squircle" : (NetworkService.wifiEnabled ? "cookie8" : "squircle")
+                                    fillColor: NetworkService.wifiEnabled
+                                        ? Theme.m3PrimaryContainer
+                                        : (wifiRadioMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                    scale: wifiRadioMouse.pressed ? 0.90 : (wifiRadioMouse.containsMouse ? 1.06 : 1.0)
+                                    rotationDeg: NetworkService.wifiEnabled && wifiRadioMouse.containsMouse ? 15 : 0
+                                    Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.45 } }
+                                    Behavior on rotationDeg { SpringAnimation { spring: 4.0; damping: 0.5 } }
+                                }
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: NetworkService.wifiEnabled ? "wifi" : "wifi-off"
                                     size: 16
-                                    color: NetworkService.wifiEnabled ? Theme.accentCyan : Theme.textMuted
+                                    color: ShellState.materialEnabled
+                                        ? (NetworkService.wifiEnabled ? Theme.m3OnPrimaryContainer : Theme.textMuted)
+                                        : (NetworkService.wifiEnabled ? Theme.accentCyan : Theme.textMuted)
                                 }
 
                                 MouseArea {
@@ -418,22 +437,41 @@ PanelWindow {
                             anchors.bottomMargin: 8
                             spacing: 8
 
-                            // Left Button: Dedicated Bluetooth Radio Toggle
+                            // Left Button: Dedicated Bluetooth Radio Toggle (morphs in Material mode)
                             Rectangle {
-                                width: 34
-                                height: 34
+                                width: ShellState.materialEnabled ? 38 : 34
+                                height: ShellState.materialEnabled ? 38 : 34
                                 radius: 9
-                                color: NetworkService.btPowered
-                                    ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.22)
-                                    : (btRadioMouse.containsMouse ? Theme.bgHover : Theme.bgBase)
-                                border.color: NetworkService.btPowered ? Theme.accentSky : Theme.borderDim
-                                border.width: 1
+                                color: ShellState.materialEnabled
+                                    ? "transparent"
+                                    : (NetworkService.btPowered
+                                        ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.22)
+                                        : (btRadioMouse.containsMouse ? Theme.bgHover : Theme.bgBase))
+                                border.color: ShellState.materialEnabled
+                                    ? "transparent"
+                                    : (NetworkService.btPowered ? Theme.accentSky : Theme.borderDim)
+                                border.width: ShellState.materialEnabled ? 0 : 1
+
+                                MaterialShape {
+                                    anchors.fill: parent
+                                    visible: ShellState.materialEnabled
+                                    shapeType: btRadioMouse.pressed ? "squircle" : (NetworkService.btPowered ? "cookie8" : "squircle")
+                                    fillColor: NetworkService.btPowered
+                                        ? Theme.m3SecondaryContainer
+                                        : (btRadioMouse.containsMouse ? Theme.m3SurfaceHighest : Theme.m3SurfaceHigh)
+                                    scale: btRadioMouse.pressed ? 0.90 : (btRadioMouse.containsMouse ? 1.06 : 1.0)
+                                    rotationDeg: NetworkService.btPowered && btRadioMouse.containsMouse ? -15 : 0
+                                    Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.45 } }
+                                    Behavior on rotationDeg { SpringAnimation { spring: 4.0; damping: 0.5 } }
+                                }
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: NetworkService.btPowered ? "bluetooth" : "bluetooth-off"
                                     size: 16
-                                    color: NetworkService.btPowered ? Theme.accentSky : Theme.textMuted
+                                    color: ShellState.materialEnabled
+                                        ? (NetworkService.btPowered ? Theme.m3OnSecondaryContainer : Theme.textMuted)
+                                        : (NetworkService.btPowered ? Theme.accentSky : Theme.textMuted)
                                 }
 
                                 MouseArea {
@@ -1086,7 +1124,7 @@ PanelWindow {
                     border.color: ShellState.glassEnabled ? "transparent" : (ShellState.plasticMode ? Theme.accentCyan : Theme.borderDim)
                     border.width: ShellState.glassEnabled ? 0 : 1
 
-                    readonly property string currentMaterialKey: !ShellState.plasticMode ? "flat" : (ShellState.glassStyle === "appleGlass" ? "appleGlass" : "plastic")
+                    readonly property string currentMaterialKey: !ShellState.plasticMode ? "flat" : ShellState.glassStyle
 
                     LiquidGlassSurface {
                         radius: 12
@@ -1128,7 +1166,9 @@ PanelWindow {
                             Text {
                                 text: glassTile.currentMaterialKey === "flat"
                                     ? "Flat"
-                                    : (glassTile.currentMaterialKey === "appleGlass" ? "Glass" : "Plastic")
+                                    : (glassTile.currentMaterialKey === "appleGlass"
+                                        ? "Glass"
+                                        : (glassTile.currentMaterialKey === "material" ? "Material" : "Plastic"))
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: true
@@ -1137,7 +1177,9 @@ PanelWindow {
                             Text {
                                 text: glassTile.currentMaterialKey === "flat"
                                     ? "Flat Interface"
-                                    : (glassTile.currentMaterialKey === "appleGlass" ? "Optical Refraction" : "Glossy Plastic Mode")
+                                    : (glassTile.currentMaterialKey === "appleGlass"
+                                        ? "Optical Refraction"
+                                        : (glassTile.currentMaterialKey === "material" ? "Material You Tonal" : "Glossy Plastic Mode"))
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 color: Theme.textMuted
@@ -1188,7 +1230,8 @@ PanelWindow {
                                 model: [
                                     { key: "flat", title: "Flat", sub: "Standard flat interface" },
                                     { key: "plastic", title: "Plastic", sub: "Glossy 3D plastic shader" },
-                                    { key: "appleGlass", title: "Glass", sub: "Snell refraction & caustics" }
+                                    { key: "appleGlass", title: "Glass", sub: "Snell refraction & caustics" },
+                                    { key: "material", title: "Material", sub: "Tonal Material You surface" }
                                 ]
 
                                 delegate: Rectangle {
@@ -1249,6 +1292,9 @@ PanelWindow {
                                             } else if (modelData.key === "plastic") {
                                                 ShellState.setPlasticMode(true);
                                                 ShellState.setGlassStyle("plastic");
+                                            } else if (modelData.key === "material") {
+                                                ShellState.setPlasticMode(true);
+                                                ShellState.setGlassStyle("material");
                                             } else {
                                                 ShellState.setPlasticMode(true);
                                                 ShellState.setGlassStyle("appleGlass");
@@ -1993,17 +2039,39 @@ PanelWindow {
                             }
 
                             Rectangle {
-                                width: 32
-                                height: 32
+                                width: ShellState.materialEnabled ? 38 : 32
+                                height: ShellState.materialEnabled ? 38 : 32
                                 radius: 16
-                                color: playMediaM.containsMouse ? Theme.accentCyan : Theme.accentViolet
+                                color: ShellState.materialEnabled
+                                    ? "transparent"
+                                    : (playMediaM.containsMouse ? Theme.accentCyan : Theme.accentViolet)
                                 Behavior on color { ColorAnimation { duration: 150 } }
+
+                                MaterialShape {
+                                    anchors.fill: parent
+                                    visible: ShellState.materialEnabled
+                                    shapeType: playMediaM.pressed ? "squircle" : (MediaService.isPlaying ? "clover" : "squircle")
+                                    fillColor: MediaService.isPlaying
+                                        ? Theme.m3PrimaryContainer
+                                        : (playMediaM.containsMouse ? Theme.m3SecondaryContainer : Theme.m3SurfaceHighest)
+                                    scale: playMediaM.pressed ? 0.88 : (playMediaM.containsMouse ? 1.07 : 1.0)
+                                    Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.42 } }
+
+                                    RotationAnimator on rotationDeg {
+                                        from: 0; to: 360
+                                        duration: 14000
+                                        loops: Animation.Infinite
+                                        running: ShellState.materialEnabled && MediaService.isPlaying
+                                    }
+                                }
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: MediaService.isPlaying ? "pause" : "play"
                                     size: 14
-                                    color: Theme.textOnAccent
+                                    color: ShellState.materialEnabled
+                                        ? (MediaService.isPlaying ? Theme.m3OnPrimaryContainer : Theme.textPrimary)
+                                        : Theme.textOnAccent
                                 }
 
                                 MouseArea {

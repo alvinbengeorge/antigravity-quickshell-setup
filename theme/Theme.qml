@@ -666,4 +666,22 @@ Singleton {
     readonly property color glassBorder: Qt.rgba(1, 1, 1, 0.28)
     readonly property color glassFillTop: Qt.rgba(1, 1, 1, 0.12)
     readonly property color glassFillBottom: Qt.rgba(1, 1, 1, 0.03)
+
+    // Material Design 3 (M3 Expressive) Semantic Tonal Tokens
+    readonly property color _m3Seed: Qt.lighter(theme.accentViolet, 1.35)
+    readonly property color _m3SecSeed: Qt.lighter(theme.accentCyan, 1.25)
+    readonly property color m3SurfaceLowest: Qt.darker(theme.bgBase, 1.15)
+    readonly property color m3SurfaceLow: Qt.tint(theme.bgBase, Qt.alpha(_m3Seed, 0.07))
+    readonly property color m3Surface: Qt.tint(theme.bgBase, Qt.alpha(_m3Seed, 0.13))
+    readonly property color m3SurfaceHigh: Qt.tint(theme.bgBase, Qt.alpha(_m3Seed, 0.19))
+    readonly property color m3SurfaceHighest: Qt.tint(theme.bgBase, Qt.alpha(_m3Seed, 0.26))
+    readonly property color m3PrimaryContainer: Qt.tint(theme.bgBase, Qt.alpha(theme.accentViolet, 0.34))
+    readonly property color m3OnPrimaryContainer: Qt.lighter(theme.accentViolet, 1.55)
+    readonly property color m3SecondaryContainer: Qt.tint(theme.bgBase, Qt.alpha(_m3SecSeed, 0.26))
+    readonly property color m3OnSecondaryContainer: Qt.lighter(_m3SecSeed, 1.35)
+    readonly property color m3OutlineVariant: Qt.rgba(theme.textPrimary.r, theme.textPrimary.g, theme.textPrimary.b, 0.10)
+    readonly property color m3Outline: Qt.rgba(theme.textPrimary.r, theme.textPrimary.g, theme.textPrimary.b, 0.24)
+    readonly property int m3RadiusCard: 26
+    readonly property int m3RadiusInner: 16
+    readonly property int m3RadiusSmall: 5
 }

@@ -128,7 +128,8 @@ PanelWindow {
                     { key: "prs",         label: "Pull Requests",      icon: "code",       accent: Theme.accentEmerald, active: ShellState.desktopPullRequestsVisible },
                     { key: "jira",        label: "Jira Issues",        icon: "check",      accent: Theme.accentSky,     active: ShellState.desktopJiraVisible },
                     { key: "habits",      label: "Daily Habits",       icon: "activity",   accent: Theme.accentEmerald, active: ShellState.desktopHabitsVisible },
-                    { key: "hn",          label: "Hacker News",        icon: "globe",      accent: Theme.accentAmber,   active: ShellState.desktopHnVisible }
+                    { key: "hn",          label: "Hacker News",        icon: "globe",      accent: Theme.accentAmber,   active: ShellState.desktopHnVisible },
+                    { key: "focus",       label: "Focus Timer",        icon: "clock",      accent: Theme.accentCyan,    active: ShellState.desktopFocusVisible }
                 ]
 
                 delegate: Rectangle {
@@ -200,6 +201,7 @@ PanelWindow {
                             else if (modelData.key === "jira") ShellState.toggleDesktopJira();
                             else if (modelData.key === "habits") ShellState.toggleDesktopHabits();
                             else if (modelData.key === "hn") ShellState.toggleDesktopHn();
+                            else if (modelData.key === "focus") ShellState.toggleDesktopFocus();
                         }
                     }
                 }
@@ -219,7 +221,9 @@ PanelWindow {
                 model: [
                     { id: "wp",       label: "Wallpaper & Theme",      icon: "palette",       badge: "" },
                     { id: "nextWp",   label: "Next Wallpaper",         icon: "chevron-right", badge: "" },
-                    { id: "parallax", label: "3D Parallax",            icon: "layers",        badge: WallpaperService.parallaxEnabled ? "ON" : "OFF" },
+                    { id: "parallax",   label: "3D Parallax",            icon: "layers",        badge: WallpaperService.parallaxEnabled ? "ON" : "OFF" },
+                    { id: "atmosphere", label: "Atmosphere FX",          icon: "sparkles",      badge: (WallpaperService.atmosphereMode || "off").toUpperCase() },
+                    { id: "lock",       label: "Lock Widgets",           icon: ShellState.widgetsLocked ? "lock" : "unlock", badge: ShellState.widgetsLocked ? "ON" : "OFF" },
                     { id: "resetPos", label: "Reset Widget Positions", icon: "refresh-cw",    badge: "" }
                 ]
 
@@ -276,6 +280,10 @@ PanelWindow {
                                 WallpaperService.nextWallpaper();
                             } else if (modelData.id === "parallax") {
                                 WallpaperService.toggleParallax();
+                            } else if (modelData.id === "atmosphere") {
+                                WallpaperService.cycleAtmosphereMode();
+                            } else if (modelData.id === "lock") {
+                                ShellState.toggleWidgetsLocked();
                             } else if (modelData.id === "resetPos") {
                                 ShellState.resetWidgetPositions();
                                 ShellState.closeDesktopMenu();

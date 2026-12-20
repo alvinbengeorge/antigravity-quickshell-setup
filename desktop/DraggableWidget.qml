@@ -30,11 +30,22 @@ Item {
     readonly property color glassTextPrimary: lightBackdrop ? "#0F172A" : Theme.textPrimary
     readonly property color glassTextSecondary: lightBackdrop ? "#1E293B" : Theme.textSecondary
     readonly property color glassTextMuted: lightBackdrop ? "#334155" : Theme.textMuted
-    readonly property color glassInnerCardBg: lightBackdrop ? Qt.rgba(1, 1, 1, 0.36) : Theme.bgCard
-    readonly property color glassInnerCardHoverBg: lightBackdrop ? Qt.rgba(1, 1, 1, 0.56) : Theme.bgHover
-    readonly property color glassInnerCardBorder: lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.18) : Theme.borderDim
-    readonly property color glassPillBg: lightBackdrop ? Qt.rgba(1, 1, 1, 0.42) : Theme.bgPill
-    readonly property color glassPillBorder: lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.20) : Theme.borderDim
+    readonly property color glassInnerCardBg: ShellState.materialEnabled
+        ? Theme.m3SurfaceHigh
+        : (lightBackdrop ? Qt.rgba(1, 1, 1, 0.36) : Theme.bgCard)
+    readonly property color glassInnerCardHoverBg: ShellState.materialEnabled
+        ? Theme.m3SurfaceHighest
+        : (lightBackdrop ? Qt.rgba(1, 1, 1, 0.56) : Theme.bgHover)
+    readonly property color glassInnerCardBorder: ShellState.materialEnabled
+        ? "transparent"
+        : (lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.18) : Theme.borderDim)
+    readonly property color glassPillBg: ShellState.materialEnabled
+        ? Theme.m3PrimaryContainer
+        : (lightBackdrop ? Qt.rgba(1, 1, 1, 0.42) : Theme.bgPill)
+    readonly property color glassPillBorder: ShellState.materialEnabled
+        ? "transparent"
+        : (lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.20) : Theme.borderDim)
+    readonly property real effectiveRadius: ShellState.materialEnabled ? Theme.m3RadiusCard : root.cardRadius
 
     default property alias content: innerSlot.data
 
@@ -70,7 +81,7 @@ Item {
     implicitHeight: mainCard.implicitHeight
 
     function beginDrag(sourceItem, mx, my) {
-        if (!root.boardItem) return;
+        if (!root.boardItem || ShellState.widgetsLocked) return;
         const p = sourceItem.mapToItem(root.boardItem, mx, my);
         dragController.pressMouseX = p.x;
         dragController.pressMouseY = p.y;
@@ -83,13 +94,54 @@ Item {
     }
 
     function updateDrag(sourceItem, mx, my) {
-        if (!root.isDragging || !root.boardItem) return;
+        if (!root.isDragging || !root.boardItem || ShellState.widgetsLocked) return;
         const p = sourceItem.mapToItem(root.boardItem, mx, my);
-        root.dragX = root.clampX(dragController.startX + (p.x - dragController.pressMouseX));
-        root.dragY = root.clampY(dragController.startY + (p.y - dragController.pressMouseY));
+        let nx = root.clampX(dragController.startX + (p.x - dragController.pressMouseX));
+        let ny = root.clampY(dragController.startY + (p.y - dragController.pressMouseY));
+        let snappedX = -1;
+        let snappedY = -1;
+        const threshold = 14;
+
+        // Magnetic snap targets: screen edges, centers & visible sibling widgets
+        const xTargets = [12, 24, 48, Math.round(root.maxAllowedX), Math.round((root.boardItem.width - root.width) / 2)];
+        const yTargets = [56, 76, Math.round(root.maxAllowedY), Math.round((root.boardItem.height - root.height) / 2)];
+        const guideXForTarget = [12, 24, 48, Math.round(root.maxAllowedX + root.width), Math.round(root.boardItem.width / 2)];
+        const guideYForTarget = [56, 76, Math.round(root.maxAllowedY + root.height), Math.round(root.boardItem.height / 2)];
+
+        const siblings = root.boardItem.children || [];
+        for (let i = 0; i < siblings.length; i++) {
+            const sib = siblings[i];
+            if (!sib || sib === root || !sib.visible || sib.widgetKey === undefined) continue;
+            // Left align, right align, place next to right/left edge (14px gap)
+            xTargets.push(Math.round(sib.x), Math.round(sib.x + sib.width - root.width), Math.round(sib.x + sib.width + 14), Math.round(sib.x - root.width - 14));
+            guideXForTarget.push(Math.round(sib.x), Math.round(sib.x + sib.width), Math.round(sib.x + sib.width + 14), Math.round(sib.x - 14));
+            // Top align, bottom align, place below/above (14px gap)
+            yTargets.push(Math.round(sib.y), Math.round(sib.y + sib.height - root.height), Math.round(sib.y + sib.height + 14), Math.round(sib.y - root.height - 14));
+            guideYForTarget.push(Math.round(sib.y), Math.round(sib.y + sib.height), Math.round(sib.y + sib.height + 14), Math.round(sib.y - 14));
+        }
+
+        let bestDx = threshold + 1;
+        for (let i = 0; i < xTargets.length; i++) {
+            const d = Math.abs(nx - xTargets[i]);
+            if (d < bestDx) { bestDx = d; nx = root.clampX(xTargets[i]); snappedX = guideXForTarget[i]; }
+        }
+        let bestDy = threshold + 1;
+        for (let i = 0; i < yTargets.length; i++) {
+            const d = Math.abs(ny - yTargets[i]);
+            if (d < bestDy) { bestDy = d; ny = root.clampY(yTargets[i]); snappedY = guideYForTarget[i]; }
+        }
+
+        if (root.boardItem.snapGuideX !== undefined) root.boardItem.snapGuideX = snappedX;
+        if (root.boardItem.snapGuideY !== undefined) root.boardItem.snapGuideY = snappedY;
+        root.dragX = nx;
+        root.dragY = ny;
     }
 
     function endDrag() {
+        if (root.boardItem) {
+            if (root.boardItem.snapGuideX !== undefined) root.boardItem.snapGuideX = -1;
+            if (root.boardItem.snapGuideY !== undefined) root.boardItem.snapGuideY = -1;
+        }
         if (!root.isDragging) return;
         root.isDragging = false;
         ShellState.setWidgetPosition(root.widgetKey, root.dragX, root.dragY);
@@ -108,10 +160,11 @@ Item {
         width: root.cardWidth
         implicitHeight: root.fixedHeight > 0 ? root.fixedHeight : (gripBar.height + Math.max(40, innerSlot.implicitHeight) + root.cardPadding + 4)
         height: implicitHeight
-        radius: root.cardRadius
+        radius: root.effectiveRadius
+        Behavior on radius { SpringAnimation { spring: 4.2; damping: 0.40; epsilon: 0.1 } }
 
-        // Smoked dark frosted glass (or transparent when real optical glass refracts the backdrop)
-        color: ((root.opticalGlass || ShellState.appleGlassEnabled) && ShellState.glassEnabled)
+        // Smoked dark frosted glass (or transparent when real optical glass refracts / Material draws tonal ladder)
+        color: ((root.opticalGlass || ShellState.appleGlassEnabled || ShellState.materialEnabled) && ShellState.glassEnabled)
             ? "transparent"
             : Qt.rgba(
                 Theme.bgBase.r,
@@ -121,15 +174,15 @@ Item {
             )
         border.color: root.isDragging
             ? root.accentColor
-            : (((root.opticalGlass || ShellState.appleGlassEnabled) && ShellState.glassEnabled)
+            : (((root.opticalGlass || ShellState.appleGlassEnabled || ShellState.materialEnabled) && ShellState.glassEnabled)
                 ? "transparent"
                 : (ShellState.glassEnabled
                     ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.38)
                     : Theme.borderGlow))
-        border.width: root.isDragging ? 1.5 : 1
+        border.width: root.isDragging ? 1.5 : (ShellState.materialEnabled ? 0 : 1)
 
         LiquidGlassSurface {
-            radius: root.cardRadius
+            radius: root.effectiveRadius
             visible: ShellState.glassEnabled
             accentColor: root.accentColor
             hovered: root.isDragging || gripMouse.containsMouse

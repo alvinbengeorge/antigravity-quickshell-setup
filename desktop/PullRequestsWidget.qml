@@ -32,18 +32,25 @@ DraggableWidget {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // PR Branch Icon (Plastic Gem)
+                // PR Branch Icon (Pixel Squircle in Material mode, Plastic Gem otherwise)
                 Rectangle {
-                    width: 24
-                    height: 24
-                    radius: 12
-                    color: ShellState.plasticEnabled ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.12)
-                    border.color: ShellState.plasticEnabled ? "transparent" : Theme.accentSky
-                    border.width: ShellState.plasticEnabled ? 0 : 1
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: (ShellState.plasticEnabled || ShellState.materialEnabled) ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.12)
+                    border.color: (ShellState.plasticEnabled || ShellState.materialEnabled) ? "transparent" : Theme.accentSky
+                    border.width: (ShellState.plasticEnabled || ShellState.materialEnabled) ? 0 : 1
+
+                    MaterialShape {
+                        anchors.fill: parent
+                        visible: ShellState.materialEnabled
+                        shapeType: "squircle"
+                        fillColor: Theme.m3SecondaryContainer
+                    }
 
                     LiquidGlassSurface {
-                        radius: 12
-                        visible: ShellState.plasticEnabled
+                        radius: 13
+                        visible: ShellState.plasticEnabled && !ShellState.materialEnabled
                         accentColor: Theme.accentSky
                         showShadow: false
                     }
@@ -52,7 +59,7 @@ DraggableWidget {
                         anchors.centerIn: parent
                         text: "⎇"
                         font.pixelSize: 13
-                        color: Theme.accentSky
+                        color: ShellState.materialEnabled ? Theme.m3OnSecondaryContainer : Theme.accentSky
                     }
                 }
 
@@ -231,12 +238,16 @@ DraggableWidget {
                         required property var modelData
                         required property int index
 
+                        readonly property int _cnt: prList.count
                         width: prList.width - (prList.contentHeight > prList.height ? 8 : 0)
                         implicitHeight: cardCol.implicitHeight + 10
-                        radius: 8
+                        topLeftRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
+                        topRightRadius: ShellState.materialEnabled ? (index === 0 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
+                        bottomLeftRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
+                        bottomRightRadius: ShellState.materialEnabled ? (index === _cnt - 1 ? Theme.m3RadiusInner : Theme.m3RadiusSmall) : 8
                         color: prItemMouse.containsMouse ? root.glassInnerCardHoverBg : root.glassInnerCardBg
-                        border.color: prItemMouse.containsMouse ? Theme.accentSky : root.glassInnerCardBorder
-                        border.width: 1
+                        border.color: ShellState.materialEnabled ? "transparent" : (prItemMouse.containsMouse ? Theme.accentSky : root.glassInnerCardBorder)
+                        border.width: ShellState.materialEnabled ? 0 : 1
 
                         ColumnLayout {
                             id: cardCol

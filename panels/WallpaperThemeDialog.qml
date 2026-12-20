@@ -273,7 +273,9 @@ PanelWindow {
                             },
                             {
                                 idx: 5,
-                                label: ShellState.glassStyle === "appleGlass" ? "Style: Glass" : "Style: Plastic",
+                                label: ShellState.glassStyle === "appleGlass"
+                                    ? "Style: Glass"
+                                    : (ShellState.glassStyle === "material" ? "Style: Material" : "Style: Plastic"),
                                 active: ShellState.plasticEnabled,
                                 accent: Theme.accentCyan
                             },

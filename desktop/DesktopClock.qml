@@ -15,7 +15,6 @@ DraggableWidget {
     cardPadding: 18
     cardRadius: 20
     accentColor: Theme.accentCyan
-    opticalGlass: true
     defaultX: boardItem ? Math.max(12, boardItem.width - 360 - 48) : 1512
     defaultY: 76
 
@@ -112,7 +111,7 @@ DraggableWidget {
                     radius: 12
                     color: root.glassPillBg
                     border.color: root.glassInnerCardBorder
-                    border.width: 1
+                    border.width: ShellState.materialEnabled ? 0 : 1
 
                     RowLayout {
                         id: badgeRow
@@ -125,6 +124,15 @@ DraggableWidget {
                             radius: 3
                             color: Theme.accentEmerald
                             opacity: 0.9
+                            visible: !ShellState.materialEnabled
+                        }
+
+                        MaterialShape {
+                            width: 12
+                            height: 12
+                            visible: ShellState.materialEnabled
+                            shapeType: "cookie8"
+                            fillColor: Theme.m3OnPrimaryContainer
                         }
 
                         Text {
@@ -305,6 +313,28 @@ DraggableWidget {
             // Hero Digital Clock Display
             MouseArea {
                 Layout.fillWidth: true
+                height: 108
+
+                // Iconic Pixel M3 Expressive 12-lobe cookie backdrop behind the clock readout
+                MaterialShape {
+                    id: heroPixelCookie
+                    width: 118
+                    height: 118
+                    anchors.centerIn: parent
+                    z: 0
+                    visible: ShellState.materialEnabled
+                    shapeType: "cookie12"
+                    fillColor: Theme.m3PrimaryContainer
+                    opacity: 0.90
+
+                    RotationAnimation on rotation {
+                        from: 0
+                        to: 360
+                        duration: 90000
+                        loops: Animation.Infinite
+                        running: heroPixelCookie.visible && !ShellState.liteMode
+                    }
+                }
                 implicitHeight: clockHeroRow.implicitHeight
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor

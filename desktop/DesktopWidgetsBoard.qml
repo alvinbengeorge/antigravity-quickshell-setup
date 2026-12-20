@@ -13,6 +13,7 @@ PanelWindow {
         || ShellState.desktopJiraVisible
         || ShellState.desktopHabitsVisible
         || ShellState.desktopHnVisible
+        || ShellState.desktopFocusVisible
     )
 
     anchors {
@@ -29,7 +30,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: habitsWidget.addingHabit ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     property int topZ: 10
-    readonly property bool isDraggingAny: clockWidget.isDragging || agWidget.isDragging || prWidget.isDragging || jiraWidget.isDragging || habitsWidget.isDragging || hnWidget.isDragging
+    readonly property bool isDraggingAny: clockWidget.isDragging || agWidget.isDragging || prWidget.isDragging || jiraWidget.isDragging || habitsWidget.isDragging || hnWidget.isDragging || focusWidget.isDragging
 
     function bringToFront(w) {
         board.topZ += 1;
@@ -74,11 +75,52 @@ PanelWindow {
             width: hnWidget.visible ? Math.round(hnWidget.width) : 0
             height: hnWidget.visible ? Math.round(hnWidget.height) : 0
         }
+        Region {
+            x: focusWidget.visible ? Math.round(focusWidget.x) : 0
+            y: focusWidget.visible ? Math.round(focusWidget.y) : 0
+            width: focusWidget.visible ? Math.round(focusWidget.width) : 0
+            height: focusWidget.visible ? Math.round(focusWidget.height) : 0
+        }
     }
 
     Item {
         id: stage
         anchors.fill: parent
+        property real snapGuideX: -1
+        property real snapGuideY: -1
+
+        // Subtle snap alignment guides while dragging a widget
+        Rectangle {
+            visible: board.isDraggingAny && stage.snapGuideX >= 0
+            x: stage.snapGuideX
+            y: 0
+            width: 1
+            height: parent.height
+            z: 999
+            color: Qt.rgba(0.22, 0.74, 0.97, 0.75)
+        }
+        Rectangle {
+            visible: board.isDraggingAny && stage.snapGuideY >= 0
+            x: 0
+            y: stage.snapGuideY
+            width: parent.width
+            height: 1
+            z: 999
+            color: Qt.rgba(0.22, 0.74, 0.97, 0.75)
+        }
+        Rectangle {
+            visible: board.isDraggingAny
+            anchors.fill: parent
+            anchors.leftMargin: 48
+            anchors.rightMargin: 48
+            anchors.topMargin: 76
+            anchors.bottomMargin: 48
+            color: "transparent"
+            border.color: Qt.rgba(1, 1, 1, 0.14)
+            border.width: 1
+            radius: 12
+            z: 1
+        }
 
         DesktopClock {
             id: clockWidget
@@ -112,6 +154,12 @@ PanelWindow {
 
         HackerNewsWidget {
             id: hnWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+
+        FocusTimerWidget {
+            id: focusWidget
             boardItem: stage
             onDragActivated: w => board.bringToFront(w)
         }

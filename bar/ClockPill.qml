@@ -59,6 +59,17 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 6
 
+                // Pixel Cookie badge in Material mode
+                MaterialShape {
+                    width: 12
+                    height: 12
+                    visible: ShellState.materialEnabled
+                    shapeType: "cookie8"
+                    fillColor: ShellState.controlCenterOpen ? Theme.accentCyan : Theme.m3PrimaryContainer
+                    scale: clockItemMouse.pressed ? 0.85 : (clockItemMouse.containsMouse ? 1.15 : 1.0)
+                    Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.42 } }
+                }
+
                 // Time Text
                 Text {
                     text: ShellState.use24Hour ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "h:mm AP")
@@ -162,15 +173,26 @@ Rectangle {
             color: Theme.borderDim
         }
 
-        // Power button (Glass Gem)
+        // Power button (Glass Gem / Material Morph Shape)
         Item {
             id: pwrBtn
             width: 24
             height: 24
 
+            MaterialShape {
+                anchors.fill: parent
+                visible: ShellState.materialEnabled
+                shapeType: pwrMouse.containsMouse ? "cookie8" : "squircle"
+                fillColor: pwrMouse.containsMouse ? Theme.accentRose : Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.22)
+                scale: pwrMouse.pressed ? 0.88 : (pwrMouse.containsMouse ? 1.08 : 1.0)
+                rotationDeg: pwrMouse.containsMouse ? 22 : 0
+                Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.42 } }
+                Behavior on rotationDeg { SpringAnimation { spring: 4.5; damping: 0.5 } }
+            }
+
             LiquidGlassSurface {
                 radius: 12
-                visible: ShellState.glassEnabled
+                visible: ShellState.glassEnabled && !ShellState.materialEnabled
                 accentColor: Theme.accentRose
                 hovered: pwrMouse.containsMouse
             }
@@ -186,10 +208,12 @@ Rectangle {
             Icon {
                 anchors.centerIn: parent
                 name: "power"
-                size: 14
-                color: ShellState.glassEnabled
+                size: 13
+                color: ShellState.materialEnabled
                     ? (pwrMouse.containsMouse ? "#FFFFFF" : Theme.accentRose)
-                    : (pwrMouse.containsMouse ? Theme.textOnAccent : Theme.accentRose)
+                    : (ShellState.glassEnabled
+                        ? (pwrMouse.containsMouse ? "#FFFFFF" : Theme.accentRose)
+                        : (pwrMouse.containsMouse ? Theme.textOnAccent : Theme.accentRose))
                 Behavior on color { ColorAnimation { duration: 150 } }
             }
 

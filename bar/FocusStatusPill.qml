@@ -63,19 +63,35 @@ Rectangle {
         // Focus Timer Countdown
         RowLayout {
             visible: focusPill.timerActive
-            spacing: 4
+            spacing: 5
+
+            MaterialShape {
+                width: 11
+                height: 11
+                visible: ShellState.materialEnabled
+                shapeType: ShellState.focusTimerPaused ? "squircle" : "cookie12"
+                fillColor: ShellState.focusTimerPaused ? Theme.accentAmber : Theme.accentCyan
+                RotationAnimator on rotationDeg {
+                    from: 0; to: 360
+                    duration: 9000
+                    loops: Animation.Infinite
+                    running: ShellState.materialEnabled && focusPill.timerActive && !ShellState.focusTimerPaused
+                }
+            }
+
             Text {
-                text: "󱎫"
+                visible: !ShellState.materialEnabled
+                text: ShellState.focusTimerPaused ? "󰏤" : "󱎫"
                 font.family: Theme.fontMono
                 font.pixelSize: 12
-                color: glassBg.adaptiveAccent(Theme.accentCyan)
+                color: glassBg.adaptiveAccent(ShellState.focusTimerPaused ? Theme.accentAmber : Theme.accentCyan)
             }
             Text {
                 text: focusPill.formatTimer(ShellState.focusTimerRemainingSec)
                 font.family: Theme.fontMono
                 font.pixelSize: 10
                 font.bold: true
-                color: glassBg.adaptiveAccent(Theme.accentCyan)
+                color: glassBg.adaptiveAccent(ShellState.focusTimerPaused ? Theme.accentAmber : Theme.accentCyan)
             }
         }
     }
@@ -83,6 +99,15 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: ShellState.toggleControlCenter("notifications")
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton && focusPill.timerActive) {
+                ShellState.toggleFocusTimerPause();
+            } else if (focusPill.timerActive) {
+                ShellState.desktopFocusVisible = true;
+            } else {
+                ShellState.toggleControlCenter("notifications");
+            }
+        }
     }
 }
