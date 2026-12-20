@@ -152,7 +152,7 @@ Singleton {
     }
 
     function syncSystemTheme() {
-        // Native Rust apply_system_theme internally handles GTK, Hyprlock, Hyprland, and Zed
+        // Native Rust apply_system_theme internally handles GTK, Hyprlock, Hyprland, Zed, and Teams
         Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_system_theme", theme.activeSyncKey]);
     }
 

@@ -25,7 +25,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.systemMonitorOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    // Top curved-arc metric index: 0 = CPU, 1 = RAM, 2 = SWAP
+    // Top curved-arc metric index: 0 = CPU, 1 = RAM, 2 = SWAP, 3 = NET
     property int metricIndex: 1
     // "metric" = show live graph for active top-arc metric; "process" = show full details of selected process
     property string rightMode: "metric"
@@ -36,10 +36,11 @@ PanelWindow {
     readonly property var metricsModel: [
         { id: "cpu",  label: "CPU",  title: "CPU Usage",    icon: "cpu",        accent: Theme.accentEmerald },
         { id: "ram",  label: "RAM",  title: "Memory (RAM)", icon: "layers",     accent: Theme.accentSky },
-        { id: "swap", label: "SWAP", title: "Swap Disk",    icon: "hard-drive", accent: Theme.accentAmber }
+        { id: "swap", label: "SWAP", title: "Swap Disk",    icon: "hard-drive", accent: Theme.accentAmber },
+        { id: "net",  label: "NET",  title: "Network I/O",  icon: "wifi",       accent: Theme.accentCyan }
     ]
 
-    readonly property var activeMetric: metricsModel[Math.max(0, Math.min(2, metricIndex))]
+    readonly property var activeMetric: metricsModel[Math.max(0, Math.min(3, metricIndex))]
     readonly property string activeTab: activeMetric.id
 
     readonly property var filteredItems: {
@@ -67,14 +68,14 @@ PanelWindow {
     }
 
     function selectMetric(idx) {
-        metricIndex = Math.max(0, Math.min(2, idx));
+        metricIndex = Math.max(0, Math.min(3, idx));
         rightMode = "metric";
         selectedProcessIndex = -1;
         confirmKillPid = "";
     }
 
     function moveMetric(delta) {
-        selectMetric((metricIndex + delta + 3) % 3);
+        selectMetric((metricIndex + delta + 4) % 4);
     }
 
     function selectProcess(idx) {
@@ -542,12 +543,14 @@ PanelWindow {
                         readonly property string metricValText: {
                             if (modelData.id === "cpu") return `${(SystemMonitorService.cpu.percent || 0).toFixed(1)}%`;
                             if (modelData.id === "swap") return `${SystemMonitorService.swap.used_percent || 0}%`;
+                            if (modelData.id === "net") return SystemMonitorService.net.down_str || "0 B/s";
                             return `${SystemMonitorService.ram.used_percent || 0}%`;
                         }
 
                         readonly property string metricSubText: {
                             if (modelData.id === "cpu") return `${SystemMonitorService.cpu.cores} Cores • Load ${SystemMonitorService.cpu.load_1 || 0}`;
                             if (modelData.id === "swap") return `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(1)} GB / ${((SystemMonitorService.swap.total_mb || 0) / 1024).toFixed(0)} GB`;
+                            if (modelData.id === "net") return `${SystemMonitorService.net.iface || "--"} • ↑ ${SystemMonitorService.net.up_str || "0 B/s"}`;
                             return `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(1)} GB / ${((SystemMonitorService.ram.total_mb || 0) / 1024).toFixed(1)} GB`;
                         }
 
@@ -826,7 +829,9 @@ PanelWindow {
                                 ? `${SystemMonitorService.cpu.cores} cores • Load 1m: ${SystemMonitorService.cpu.load_1}, 5m: ${SystemMonitorService.cpu.load_5}, 15m: ${SystemMonitorService.cpu.load_15}`
                                 : (monitorWindow.activeTab === "swap"
                                     ? `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(2)} GB free`
-                                    : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB cached • ${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB avail`)
+                                    : (monitorWindow.activeTab === "net"
+                                        ? `${SystemMonitorService.net.iface || "--"} • IP ${SystemMonitorService.net.ip || "--"} • ↑ ${SystemMonitorService.net.up_str || "0 B/s"}`
+                                        : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB cached • ${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB avail`))
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             color: Theme.textMuted
@@ -838,9 +843,11 @@ PanelWindow {
                             ? `${(SystemMonitorService.cpu.percent || 0).toFixed(1)}%`
                             : (monitorWindow.activeTab === "swap"
                                 ? `${SystemMonitorService.swap.used_percent || 0}%`
-                                : `${SystemMonitorService.ram.used_percent || 0}%`)
+                                : (monitorWindow.activeTab === "net"
+                                    ? (SystemMonitorService.net.down_str || "0 B/s")
+                                    : `${SystemMonitorService.ram.used_percent || 0}%`))
                         font.family: Theme.fontMono
-                        font.pixelSize: 32
+                        font.pixelSize: monitorWindow.activeTab === "net" ? 24 : 32
                         font.bold: true
                         color: monitorWindow.activeMetric.accent
                     }
@@ -861,7 +868,9 @@ PanelWindow {
                         strokeColor: monitorWindow.activeMetric.accent
                         values: monitorWindow.activeTab === "cpu"
                             ? SystemMonitorService.cpuHistory
-                            : (monitorWindow.activeTab === "swap" ? SystemMonitorService.swapHistory : SystemMonitorService.ramHistory)
+                            : (monitorWindow.activeTab === "swap"
+                                ? SystemMonitorService.swapHistory
+                                : (monitorWindow.activeTab === "net" ? SystemMonitorService.netHistory : SystemMonitorService.ramHistory))
                     }
                 }
 
@@ -876,7 +885,7 @@ PanelWindow {
                             anchors.centerIn: parent; spacing: 3
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: monitorWindow.activeTab === "cpu" ? "LOAD 1M" : (monitorWindow.activeTab === "swap" ? "SWAP USED" : "ACTIVE RAM")
+                                text: monitorWindow.activeTab === "cpu" ? "LOAD 1M" : (monitorWindow.activeTab === "swap" ? "SWAP USED" : (monitorWindow.activeTab === "net" ? "DOWNLOAD" : "ACTIVE RAM"))
                                 font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
                             }
                             Text {
@@ -885,7 +894,9 @@ PanelWindow {
                                     ? `${SystemMonitorService.cpu.load_1}`
                                     : (monitorWindow.activeTab === "swap"
                                         ? `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(2)} GB`
-                                        : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB`)
+                                        : (monitorWindow.activeTab === "net"
+                                            ? (SystemMonitorService.net.down_str || "0 B/s")
+                                            : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB`))
                                 font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
                             }
                         }
@@ -898,7 +909,7 @@ PanelWindow {
                             anchors.centerIn: parent; spacing: 3
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: monitorWindow.activeTab === "cpu" ? "LOAD 5M" : (monitorWindow.activeTab === "swap" ? "SWAP FREE" : "CACHED")
+                                text: monitorWindow.activeTab === "cpu" ? "LOAD 5M" : (monitorWindow.activeTab === "swap" ? "SWAP FREE" : (monitorWindow.activeTab === "net" ? "UPLOAD" : "CACHED"))
                                 font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
                             }
                             Text {
@@ -907,7 +918,9 @@ PanelWindow {
                                     ? `${SystemMonitorService.cpu.load_5}`
                                     : (monitorWindow.activeTab === "swap"
                                         ? `${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(2)} GB`
-                                        : `${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB`)
+                                        : (monitorWindow.activeTab === "net"
+                                            ? (SystemMonitorService.net.up_str || "0 B/s")
+                                            : `${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB`))
                                 font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
                             }
                         }
@@ -920,7 +933,7 @@ PanelWindow {
                             anchors.centerIn: parent; spacing: 3
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: monitorWindow.activeTab === "cpu" ? "CORES" : (monitorWindow.activeTab === "swap" ? "PRESSURE" : "AVAILABLE")
+                                text: monitorWindow.activeTab === "cpu" ? "CORES" : (monitorWindow.activeTab === "swap" ? "PRESSURE" : (monitorWindow.activeTab === "net" ? "TOTAL RX / TX" : "AVAILABLE"))
                                 font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
                             }
                             Text {
@@ -929,7 +942,9 @@ PanelWindow {
                                     ? `${SystemMonitorService.cpu.cores}`
                                     : (monitorWindow.activeTab === "swap"
                                         ? ((SystemMonitorService.swap.used_percent || 0) > 60 ? "HIGH" : "NORMAL")
-                                        : `${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB`)
+                                        : (monitorWindow.activeTab === "net"
+                                            ? `${SystemMonitorService.net.rx_total || "0 MB"} / ${SystemMonitorService.net.tx_total || "0 MB"}`
+                                            : `${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB`))
                                 font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true
                                 color: monitorWindow.activeTab === "swap" && (SystemMonitorService.swap.used_percent || 0) > 60 ? Theme.accentRose : Theme.accentEmerald
                             }

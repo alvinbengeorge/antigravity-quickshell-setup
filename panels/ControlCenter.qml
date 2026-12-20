@@ -3397,102 +3397,319 @@ PanelWindow {
                     }
                 }
 
-                // Notification History List
+                // Notification History List (Grouped by App)
                 ColumnLayout {
+                    id: notifHistoryCol
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 10
                     visible: NotificationService.history.length > 0
 
+                    property var collapsedApps: ({})
+                    function toggleGroup(appName) {
+                        const k = String(appName || "").toLowerCase();
+                        const copy = Object.assign({}, collapsedApps);
+                        copy[k] = !copy[k];
+                        collapsedApps = copy;
+                    }
+
                     Repeater {
-                        model: NotificationService.history
+                        model: NotificationService.groupedHistory
 
                         delegate: Rectangle {
+                            id: groupCard
+                            required property var modelData
+                            readonly property bool isCollapsed: !!notifHistoryCol.collapsedApps[String(modelData.appName || "").toLowerCase()]
                             Layout.fillWidth: true
-                            radius: 10
+                            radius: 12
                             color: Theme.bgCard
-                            border.color: Theme.borderDim
+                            border.color: modelData.isMuted ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.35) : Theme.borderDim
                             border.width: 1
-                            implicitHeight: notifHistCol.implicitHeight + 16
+                            implicitHeight: groupCol.implicitHeight + 16
 
                             ColumnLayout {
-                                id: notifHistCol
+                                id: groupCol
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                spacing: 4
+                                spacing: 6
 
+                                // App Group Header (click left side/chevron to collapse or expand)
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 6
 
-                                    Icon {
-                                        name: modelData.urgency === 2 ? "alert-circle" : "bell"
-                                        size: 12
-                                        color: modelData.urgency === 2 ? Theme.accentRose : Theme.accentSky
-                                    }
-
-                                    Text {
-                                        text: modelData.appName
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: Theme.accentSky
-                                        elide: Text.ElideRight
+                                    Item {
                                         Layout.fillWidth: true
+                                        height: 22
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: notifHistoryCol.toggleGroup(modelData.appName)
+                                        }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            spacing: 6
+
+                                            Icon {
+                                                name: groupCard.isCollapsed ? "chevron-right" : "chevron-down"
+                                                size: 12
+                                                color: Theme.textMuted
+                                            }
+
+                                            Icon {
+                                                name: modelData.isMuted ? "bell-off" : "bell"
+                                                size: 12
+                                                color: modelData.isMuted ? Theme.accentAmber : Theme.accentSky
+                                            }
+
+                                            Text {
+                                                text: modelData.appName
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                                color: modelData.isMuted ? Theme.accentAmber : Theme.accentSky
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Rectangle {
+                                                height: 16
+                                                implicitWidth: cntTxt.implicitWidth + 8
+                                                radius: 8
+                                                color: Theme.bgPill
+                                                border.color: Theme.borderDim
+                                                border.width: 1
+                                                Text {
+                                                    id: cntTxt
+                                                    anchors.centerIn: parent
+                                                    text: String(modelData.items.length)
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 8
+                                                    font.bold: true
+                                                    color: Theme.textMuted
+                                                }
+                                            }
+
+                                            Text {
+                                                visible: groupCard.isCollapsed && modelData.items.length > 0
+                                                text: "· " + (modelData.items[0].summary || "")
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 10
+                                                color: Theme.textMuted
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Item { Layout.fillWidth: true; visible: !groupCard.isCollapsed }
+                                        }
                                     }
 
-                                    Text {
-                                        text: modelData.time
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        color: Theme.textMuted
-                                    }
-
-                                    // Dismiss button
+                                    // Mute / Unmute App Pill
                                     Rectangle {
-                                        width: 16
-                                        height: 16
-                                        radius: 8
-                                        color: disMouse.containsMouse ? Theme.bgHover : "transparent"
+                                        height: 20
+                                        implicitWidth: muteAppRow.implicitWidth + 10
+                                        radius: 10
+                                        color: modelData.isMuted
+                                            ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.18)
+                                            : (muteAppMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
+                                        border.color: modelData.isMuted ? Theme.accentAmber : Theme.borderDim
+                                        border.width: 1
 
-                                        Icon {
+                                        RowLayout {
+                                            id: muteAppRow
                                             anchors.centerIn: parent
-                                            name: "x"
-                                            size: 9
-                                            color: disMouse.containsMouse ? Theme.accentRose : Theme.textMuted
+                                            spacing: 4
+                                            Icon {
+                                                name: modelData.isMuted ? "bell" : "bell-off"
+                                                size: 10
+                                                color: modelData.isMuted ? Theme.accentAmber : Theme.textMuted
+                                            }
+                                            Text {
+                                                text: modelData.isMuted ? "Unmute" : "Mute"
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 8
+                                                font.bold: true
+                                                color: modelData.isMuted ? Theme.accentAmber : Theme.textMuted
+                                            }
                                         }
 
                                         MouseArea {
-                                            id: disMouse
+                                            id: muteAppMouse
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: NotificationService.dismissHistory(modelData.id)
+                                            onClicked: NotificationService.toggleAppMute(modelData.appName)
+                                        }
+                                    }
+
+                                    // Clear App Group
+                                    Rectangle {
+                                        width: 20
+                                        height: 20
+                                        radius: 10
+                                        color: clrAppMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: "trash-2"
+                                            size: 10
+                                            color: clrAppMouse.containsMouse ? Theme.accentRose : Theme.textMuted
+                                        }
+
+                                        MouseArea {
+                                            id: clrAppMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: NotificationService.clearAppHistory(modelData.appName)
                                         }
                                     }
                                 }
 
-                                Text {
+                                // Notifications inside this App Group
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: modelData.summary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                    wrapMode: Text.Wrap
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 2
-                                }
+                                    spacing: 6
+                                    visible: !groupCard.isCollapsed
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.body
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    color: Theme.textSecondary
-                                    wrapMode: Text.Wrap
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 3
-                                    visible: modelData.body && modelData.body.length > 0
+                                    Repeater {
+                                        model: modelData.items
+                                    delegate: Rectangle {
+                                        id: histItemCard
+                                        required property var modelData
+                                        readonly property var notifItem: modelData
+                                        Layout.fillWidth: true
+                                        radius: 8
+                                        color: Qt.rgba(0, 0, 0, 0.18)
+                                        border.color: Theme.borderDim
+                                        border.width: 1
+                                        implicitHeight: notifItemCol.implicitHeight + 12
+
+                                        ColumnLayout {
+                                            id: notifItemCol
+                                            anchors.fill: parent
+                                            anchors.margins: 8
+                                            spacing: 3
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.summary
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: 11
+                                                    font.bold: true
+                                                    color: Theme.textPrimary
+                                                    wrapMode: Text.Wrap
+                                                    elide: Text.ElideRight
+                                                    maximumLineCount: 2
+                                                }
+
+                                                Text {
+                                                    text: modelData.time
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 9
+                                                    color: Theme.textMuted
+                                                }
+
+                                                // Copy notification
+                                                Rectangle {
+                                                    width: 16
+                                                    height: 16
+                                                    radius: 8
+                                                    color: cpMouse.containsMouse ? Theme.bgHover : "transparent"
+                                                    Icon {
+                                                        anchors.centerIn: parent
+                                                        name: "copy"
+                                                        size: 9
+                                                        color: cpMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                                                    }
+                                                    MouseArea {
+                                                        id: cpMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: NotificationService.copyNotification(modelData)
+                                                    }
+                                                }
+
+                                                // Dismiss notification
+                                                Rectangle {
+                                                    width: 16
+                                                    height: 16
+                                                    radius: 8
+                                                    color: disMouse.containsMouse ? Theme.bgHover : "transparent"
+                                                    Icon {
+                                                        anchors.centerIn: parent
+                                                        name: "x"
+                                                        size: 9
+                                                        color: disMouse.containsMouse ? Theme.accentRose : Theme.textMuted
+                                                    }
+                                                    MouseArea {
+                                                        id: disMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: NotificationService.dismissHistory(modelData.id)
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.body
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 10
+                                                color: Theme.textSecondary
+                                                wrapMode: Text.Wrap
+                                                elide: Text.ElideRight
+                                                maximumLineCount: 3
+                                                visible: modelData.body && modelData.body.length > 0
+                                            }
+
+                                            // DBus Action Buttons (active while notification is live)
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                Layout.topMargin: 2
+                                                spacing: 6
+                                                visible: !!(histItemCard.notifItem.actions && histItemCard.notifItem.actions.length > 0 && NotificationService.hasLiveNotification(histItemCard.notifItem.id))
+
+                                                Repeater {
+                                                    model: histItemCard.notifItem.actions || []
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        height: 20
+                                                        implicitWidth: histActLbl.implicitWidth + 12
+                                                        radius: 10
+                                                        color: histActMouse.containsMouse ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22) : Theme.bgPill
+                                                        border.color: histActMouse.containsMouse ? Theme.accentCyan : Theme.borderDim
+                                                        border.width: 1
+
+                                                        Text {
+                                                            id: histActLbl
+                                                            anchors.centerIn: parent
+                                                            text: modelData.text
+                                                            font.family: Theme.fontFamily
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                            color: histActMouse.containsMouse ? Theme.accentCyan : Theme.textPrimary
+                                                        }
+
+                                                        MouseArea {
+                                                            id: histActMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: NotificationService.invokeAction(histItemCard.notifItem.id, modelData.id, null)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    }
                                 }
                             }
                         }

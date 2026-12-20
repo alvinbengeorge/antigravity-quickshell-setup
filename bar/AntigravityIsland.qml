@@ -92,7 +92,8 @@ Rectangle {
         hovered: bgMouse.containsMouse || brandMouse.containsMouse
     }
 
-    implicitWidth: Math.min(500, contentRow.implicitWidth + 20)
+    property real maxAllowedWidth: 500
+    implicitWidth: Math.min(root.maxAllowedWidth, contentRow.implicitWidth + 20)
 
     Behavior on implicitWidth { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
     Behavior on color { ColorAnimation { duration: 150 } }
@@ -120,6 +121,8 @@ Rectangle {
     RowLayout {
         id: contentRow
         anchors.centerIn: parent
+        width: Math.min(Math.max(0, root.width - 20), implicitWidth)
+        clip: true
         spacing: 9
 
         // Brand & System Status Section
@@ -417,7 +420,7 @@ Rectangle {
 
             // Track Title (Clickable: opens Control Center media player)
             Item {
-                implicitWidth: Math.min(130, trackTitleText.implicitWidth)
+                implicitWidth: Math.min(110, trackTitleText.implicitWidth)
                 implicitHeight: 20
                 Layout.alignment: Qt.AlignVCenter
 

@@ -985,6 +985,356 @@ fn apply_gtk_and_portals(palette: &Palette, children: &mut Vec<Child>) {
     update_gtk2_file(&home.join(".gtkrc-2.0"), gtk);
 }
 
+fn build_teams_css(p: &Palette, theme_key: &str) -> String {
+    let bg_base = hex_rgb(&p.bg_base, "#0b1120");
+    let bg_surface = hex_rgb(&p.bg_surface, "#0f172a");
+    let bg_card = hex_rgb(&p.bg_card, "#162032");
+    let bg_hover = hex_rgb(&p.bg_hover, "#1e293b");
+    let bg_active = hex_rgb(&p.bg_active, "#253349");
+    let text_primary = hex_rgb(&p.text_primary, "#f8fafc");
+    let text_secondary = hex_rgb(&p.text_secondary, "#cbd5e1");
+    let text_muted = hex_rgb(&p.text_muted, "#94a3b8");
+    let accent = hex_rgb(&p.accent_cyan, "#38bdf8");
+    let accent_alt = hex_rgb(&p.accent_violet, "#a78bfa");
+    let accent_ok = hex_rgb(&p.accent_emerald, "#34d399");
+    let accent_warn = hex_rgb(&p.accent_amber, "#fbbf24");
+    let accent_err = hex_rgb(&p.accent_rose, "#fb7185");
+    let border_dim = hex_to_rgba(&accent, 0.16);
+    let border_glow = hex_to_rgba(&accent, 0.48);
+    let sel_bg = hex_to_rgba(&accent, 0.16);
+    let sel_bg_end = hex_to_rgba(&accent_alt, 0.08);
+    let hover_bg = hex_to_rgba(&accent, 0.10);
+    let ambient_a = hex_to_rgba(&accent, 0.07);
+    let ambient_b = hex_to_rgba(&accent_alt, 0.08);
+    let focus_ring = hex_to_rgba(&accent, 0.22);
+    let scroll_thumb = hex_to_rgba(&accent, 0.30);
+    let scroll_hover = hex_to_rgba(&accent, 0.55);
+
+    format!(
+        r#"/* Antigravity Quickshell Synced Theme ({theme_key}) */
+/* Auto-generated natively by Rust apply_system_theme */
+
+:root,
+html,
+body,
+[data-theme],
+.fui-FluentProvider,
+[class*="fui-FluentProvider"] {{
+  /* Fluent UI v9 Surface & Background Tokens */
+  --colorNeutralBackground1: {bg_base} !important;
+  --colorNeutralBackground1Hover: {bg_hover} !important;
+  --colorNeutralBackground1Pressed: {bg_active} !important;
+  --colorNeutralBackground1Selected: {bg_active} !important;
+  --colorNeutralBackground2: {bg_surface} !important;
+  --colorNeutralBackground2Hover: {bg_hover} !important;
+  --colorNeutralBackground2Pressed: {bg_active} !important;
+  --colorNeutralBackground2Selected: {bg_active} !important;
+  --colorNeutralBackground3: {bg_card} !important;
+  --colorNeutralBackground3Hover: {bg_hover} !important;
+  --colorNeutralBackground3Pressed: {bg_active} !important;
+  --colorNeutralBackground3Selected: {bg_active} !important;
+  --colorNeutralBackground4: {bg_card} !important;
+  --colorNeutralBackground5: {bg_surface} !important;
+  --colorNeutralBackground6: {bg_hover} !important;
+  --colorNeutralBackgroundStatic: {bg_card} !important;
+  --colorNeutralBackgroundAlpha: {bg_surface} !important;
+  --colorNeutralBackgroundAlpha2: {bg_card} !important;
+  --colorSubtleBackground: transparent !important;
+  --colorSubtleBackgroundHover: {hover_bg} !important;
+  --colorSubtleBackgroundPressed: {sel_bg} !important;
+  --colorSubtleBackgroundSelected: {sel_bg} !important;
+  --colorSubtleBackgroundLightAlphaHover: {hover_bg} !important;
+  --colorSubtleBackgroundLightAlphaSelected: {sel_bg} !important;
+
+  /* Foreground / Text Tokens */
+  --colorNeutralForeground1: {text_primary} !important;
+  --colorNeutralForeground1Hover: {text_primary} !important;
+  --colorNeutralForeground1Pressed: {text_primary} !important;
+  --colorNeutralForeground1Selected: {text_primary} !important;
+  --colorNeutralForeground2: {text_secondary} !important;
+  --colorNeutralForeground2Hover: {text_primary} !important;
+  --colorNeutralForeground2BrandHover: {accent} !important;
+  --colorNeutralForeground2BrandSelected: {accent} !important;
+  --colorNeutralForeground3: {text_muted} !important;
+  --colorNeutralForeground4: {text_muted} !important;
+
+  /* Brand & Accent Tokens */
+  --colorBrandBackground: {accent} !important;
+  --colorBrandBackgroundHover: {accent_alt} !important;
+  --colorBrandBackgroundPressed: {accent_alt} !important;
+  --colorBrandBackgroundSelected: {accent} !important;
+  --colorBrandBackground2: {sel_bg} !important;
+  --colorBrandForeground1: {accent} !important;
+  --colorBrandForeground2: {accent_alt} !important;
+  --colorBrandForegroundLink: {accent} !important;
+  --colorBrandForegroundLinkHover: {accent_alt} !important;
+  --colorBrandStroke1: {accent} !important;
+  --colorBrandStroke2: {border_glow} !important;
+
+  /* Borders & Dividers */
+  --colorNeutralStroke1: {border_dim} !important;
+  --colorNeutralStroke1Hover: {border_glow} !important;
+  --colorNeutralStroke2: {border_dim} !important;
+  --colorNeutralStroke3: {border_dim} !important;
+  --colorNeutralStrokeAccessible: {text_muted} !important;
+
+  /* Status Colors */
+  --colorPaletteGreenForeground1: {accent_ok} !important;
+  --colorPaletteYellowForeground1: {accent_warn} !important;
+  --colorPaletteRedForeground1: {accent_err} !important;
+}}
+
+/* Global base */
+html,
+body,
+#app,
+#outer-shell,
+.app-container {{
+  background-color: {bg_base} !important;
+  color: {text_primary} !important;
+}}
+
+/* Segment 1: Top Title Bar & Search Pill */
+[data-tid="title-bar"],
+header[role="banner"] {{
+  background: linear-gradient(90deg, {bg_base} 0%, {bg_surface} 50%, {bg_base} 100%) !important;
+  border-bottom: 1px solid {border_dim} !important;
+}}
+[data-tid="AUTOSUGGEST_INPUT"],
+header[role="banner"] [role="combobox"] {{
+  background-color: {bg_card} !important;
+  border: 1px solid {border_dim} !important;
+  color: {text_primary} !important;
+  border-radius: 10px !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}}
+[data-tid="AUTOSUGGEST_INPUT"]:focus-within,
+header[role="banner"] [role="combobox"]:focus-within {{
+  border-color: {accent} !important;
+  box-shadow: 0 0 0 2px {focus_ring} !important;
+}}
+
+/* Segment 2: Left App Icon Rail */
+[data-tid="app-bar-wrapper"],
+[data-tid="app-bar"],
+nav[aria-label*="App bar"],
+.app-bar {{
+  background-color: {bg_base} !important;
+  border-right: 1px solid {border_dim} !important;
+}}
+[data-tid="app-bar-wrapper"] button[aria-selected="true"],
+[data-tid="app-bar"] button[aria-selected="true"],
+nav[aria-label*="App bar"] button[aria-pressed="true"] {{
+  background: linear-gradient(135deg, {sel_bg}, {sel_bg_end}) !important;
+  color: {accent} !important;
+  border-radius: 10px !important;
+  box-shadow: inset 2px 0 0 {accent} !important;
+}}
+
+/* Segment 3: Chat / Channel Left Sidebar */
+[data-tid="left-rail-wrapper"],
+[data-tid="chat-pane-list"],
+[data-tid="chat-list"],
+[data-tid="rail-header"],
+.ts-left-rail-wrapper,
+aside {{
+  background-color: {bg_surface} !important;
+  border-right: 1px solid {border_dim} !important;
+}}
+
+/* Filter pills (Unread, Channels, Chats) */
+[data-tid="chat-list-filter-pills"] button,
+.fui-Tag,
+.fui-ToggleButton {{
+  background-color: {bg_card} !important;
+  border: 1px solid {border_dim} !important;
+  color: {text_secondary} !important;
+  border-radius: 999px !important;
+  transition: all 0.15s ease !important;
+}}
+[data-tid="chat-list-filter-pills"] button[aria-pressed="true"],
+.fui-ToggleButton[aria-checked="true"] {{
+  background: linear-gradient(135deg, {sel_bg}, {sel_bg_end}) !important;
+  border-color: {accent} !important;
+  color: {accent} !important;
+}}
+
+/* Active / Selected & Hovered Chat Rows */
+[data-tid="chat-list-item"],
+[data-tid="channel-list-item"],
+[role="treeitem"] {{
+  border-radius: 10px !important;
+  margin: 1px 6px !important;
+  transition: background-color 0.14s ease !important;
+}}
+[data-tid="chat-list-item"][aria-selected="true"],
+[data-tid="channel-list-item"][aria-selected="true"],
+[role="treeitem"][aria-selected="true"],
+[role="listitem"][aria-selected="true"],
+[aria-current="page"] {{
+  background: linear-gradient(90deg, {sel_bg} 0%, {sel_bg_end} 100%) !important;
+  box-shadow: inset 3px 0 0 {accent}, 0 2px 10px rgba(0, 0, 0, 0.18) !important;
+}}
+[data-tid="chat-list-item"]:hover,
+[data-tid="channel-list-item"]:hover,
+[role="treeitem"]:hover {{
+  background-color: {hover_bg} !important;
+}}
+
+/* Segment 4: Main Message Pane with Subtle Ambient Depth */
+[data-tid="message-pane-layout"],
+[data-tid="chat-pane-message-list"],
+main {{
+  background:
+    radial-gradient(circle at 82% 14%, {ambient_b} 0%, transparent 42%),
+    radial-gradient(circle at 18% 82%, {ambient_a} 0%, transparent 45%),
+    {bg_base} !important;
+}}
+[data-tid="message-pane-header"] {{
+  background-color: {bg_surface} !important;
+  border-bottom: 1px solid {border_dim} !important;
+}}
+
+/* Segment 5: Message Cards, Bubbles & Adaptive Cards */
+[data-tid="message-body"],
+[data-tid="adaptive-card"],
+.ac-adaptiveCard,
+.ac-container,
+.fui-Card,
+[class*="messageBody"] {{
+  background-color: {bg_card} !important;
+  border: 1px solid {border_dim} !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 14px rgba(0, 0, 0, 0.20) !important;
+}}
+.ac-pushButton,
+[data-tid="adaptive-card"] button {{
+  background: linear-gradient(135deg, {bg_hover}, {bg_card}) !important;
+  border: 1px solid {border_glow} !important;
+  color: {text_primary} !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  transition: all 0.15s ease !important;
+}}
+.ac-pushButton:hover,
+[data-tid="adaptive-card"] button:hover {{
+  background: linear-gradient(135deg, {sel_bg}, {sel_bg_end}) !important;
+  border-color: {accent} !important;
+  color: {accent} !important;
+  transform: translateY(-1px) !important;
+}}
+
+/* Segment 6: Compose Box (single elevated pill with focus glow) */
+[data-tid="new-message-box"],
+[data-tid="compose-box"],
+[data-tid="ckeditor"] {{
+  background-color: {bg_card} !important;
+  border: 1px solid {border_dim} !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}}
+[data-tid="new-message-box"]:focus-within,
+[data-tid="compose-box"]:focus-within,
+[data-tid="ckeditor"]:focus-within {{
+  border-color: {accent} !important;
+  box-shadow: 0 0 0 2px {focus_ring}, 0 6px 20px rgba(0, 0, 0, 0.28) !important;
+}}
+[data-tid="ckeditor"] [role="textbox"],
+[data-tid="ckeditor"] div[contenteditable="true"],
+[data-tid="new-message-box"] [role="textbox"],
+[data-tid="new-message-box"] div[contenteditable="true"],
+[data-tid="compose-box"] [role="textbox"],
+[data-tid="compose-box"] div[contenteditable="true"] {{
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: {text_primary} !important;
+}}
+
+/* Popups, Context Menus & Dialogs */
+.fui-MenuPopover,
+.fui-PopoverSurface,
+.fui-DialogSurface,
+[role="menu"],
+[role="dialog"] {{
+  background-color: {bg_surface} !important;
+  border: 1px solid {border_glow} !important;
+  border-radius: 14px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+  color: {text_primary} !important;
+}}
+
+/* Compact full-width message layout */
+.ts-message-list-container,
+virtual-repeat > .list-wrap > .item-wrap {{
+  max-width: 100% !important;
+}}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {{
+  width: 6px !important;
+  height: 6px !important;
+}}
+::-webkit-scrollbar-track {{
+  background: {bg_base} !important;
+}}
+::-webkit-scrollbar-thumb {{
+  background: {scroll_thumb} !important;
+  border-radius: 3px !important;
+}}
+::-webkit-scrollbar-thumb:hover {{
+  background: {scroll_hover} !important;
+}}
+"#
+    )
+}
+
+fn apply_teams(theme_key: &str, p: &Palette) {
+    let teams_dir = PathBuf::from(home_dir())
+        .join(".var/app/com.github.IsmaelMartinez.teams_for_linux/config/teams-for-linux");
+    if !teams_dir.exists() {
+        return;
+    }
+
+    let theme_dir = teams_dir.join("themes/antigravity");
+    if fs::create_dir_all(&theme_dir).is_err() {
+        return;
+    }
+
+    let meta = json!({
+        "id": "antigravity",
+        "name": "Antigravity (Synced)",
+        "css": "theme.css",
+        "author": "Antigravity Quickshell",
+        "version": "1.0.0",
+        "description": format!("Synced natively with Antigravity theme: {}", theme_key)
+    });
+    if let Ok(s) = serde_json::to_string_pretty(&meta) {
+        let _ = fs::write(theme_dir.join("theme.json"), s);
+    }
+
+    let css = build_teams_css(p, theme_key);
+    let _ = fs::write(theme_dir.join("theme.css"), css);
+
+    let cfg_path = teams_dir.join("config.json");
+    let mut cfg: Value = fs::read_to_string(&cfg_path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| json!({}));
+    if !cfg.is_object() {
+        cfg = json!({});
+    }
+    if cfg.get("appearance").and_then(|v| v.as_object()).is_none() {
+        cfg["appearance"] = json!({});
+    }
+    cfg["appearance"]["cssName"] = Value::String("custom:antigravity".to_string());
+    if let Ok(s) = serde_json::to_string_pretty(&cfg) {
+        let _ = fs::write(&cfg_path, s);
+    }
+}
+
 pub fn run_mode(args: &[String], default_mode: &str) {
     let mut mode = default_mode;
     let mut key_arg: Option<&str> = None;
@@ -994,6 +1344,7 @@ pub fn run_mode(args: &[String], default_mode: &str) {
             "--hyprlock-only" | "--hyprlock" => mode = "hyprlock",
             "--zed-only" | "--zed" => mode = "zed",
             "--hyprland-only" | "--hyprland" => mode = "hyprland",
+            "--teams-only" | "--teams" => mode = "teams",
             s if !s.starts_with('-') && key_arg.is_none() => key_arg = Some(s),
             _ => {}
         }
@@ -1007,11 +1358,13 @@ pub fn run_mode(args: &[String], default_mode: &str) {
         "hyprlock" => apply_hyprlock(&theme_key, &palette),
         "zed" => apply_zed(&palette),
         "hyprland" => apply_hyprland(&palette, &mut children),
+        "teams" => apply_teams(&theme_key, &palette),
         _ => {
             apply_gtk_and_portals(&palette, &mut children);
             apply_hyprlock(&theme_key, &palette);
             apply_hyprland(&palette, &mut children);
             apply_zed(&palette);
+            apply_teams(&theme_key, &palette);
         }
     }
 

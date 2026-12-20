@@ -55,9 +55,11 @@ PanelWindow {
         width: menuWin.cardWidth
         height: menuCol.implicitHeight + 20
         radius: 16
-        color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
-        border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
-        border.width: ShellState.glassEnabled ? 0 : 1
+        color: ShellState.appleGlassEnabled
+            ? "transparent"
+            : (ShellState.glassEnabled ? Qt.rgba(Theme.bgModal.r, Theme.bgModal.g, Theme.bgModal.b, 0.86) : Theme.bgModal)
+        border.color: ShellState.appleGlassEnabled ? "transparent" : Theme.borderGlow
+        border.width: ShellState.appleGlassEnabled ? 0 : 1
 
         scale: ShellState.desktopContextMenuOpen ? 1.0 : 0.94
         opacity: ShellState.desktopContextMenuOpen ? 1.0 : 0.0
@@ -69,7 +71,7 @@ PanelWindow {
         LiquidGlassSurface {
             id: menuGlass
             radius: 16
-            visible: ShellState.glassEnabled
+            visible: ShellState.glassEnabled && ShellState.desktopContextMenuOpen
             popupSurface: true
             accentColor: Theme.accentCyan
             showShadow: true
@@ -121,10 +123,12 @@ PanelWindow {
             // Widget Toggle Rows
             Repeater {
                 model: [
-                    { key: "clock",       label: "Clock & Calendar",  icon: "clock",    accent: Theme.accentCyan,    active: ShellState.desktopClockVisible },
-                    { key: "antigravity", label: "Antigravity Quota", icon: "sparkles", accent: Theme.accentViolet,  active: ShellState.desktopAntigravityVisible },
-                    { key: "prs",         label: "Pull Requests",     icon: "code",     accent: Theme.accentEmerald, active: ShellState.desktopPullRequestsVisible },
-                    { key: "jira",        label: "Jira Issues",       icon: "check",    accent: Theme.accentSky,     active: ShellState.desktopJiraVisible }
+                    { key: "clock",       label: "Clock & Calendar",   icon: "clock",      accent: Theme.accentCyan,    active: ShellState.desktopClockVisible },
+                    { key: "antigravity", label: "Antigravity Quota",  icon: "sparkles",   accent: Theme.accentViolet,  active: ShellState.desktopAntigravityVisible },
+                    { key: "prs",         label: "Pull Requests",      icon: "code",       accent: Theme.accentEmerald, active: ShellState.desktopPullRequestsVisible },
+                    { key: "jira",        label: "Jira Issues",        icon: "check",      accent: Theme.accentSky,     active: ShellState.desktopJiraVisible },
+                    { key: "habits",      label: "Daily Habits",       icon: "activity",   accent: Theme.accentEmerald, active: ShellState.desktopHabitsVisible },
+                    { key: "hn",          label: "Hacker News",        icon: "globe",      accent: Theme.accentAmber,   active: ShellState.desktopHnVisible }
                 ]
 
                 delegate: Rectangle {
@@ -194,6 +198,8 @@ PanelWindow {
                             else if (modelData.key === "antigravity") ShellState.toggleDesktopAntigravity();
                             else if (modelData.key === "prs") ShellState.toggleDesktopPullRequests();
                             else if (modelData.key === "jira") ShellState.toggleDesktopJira();
+                            else if (modelData.key === "habits") ShellState.toggleDesktopHabits();
+                            else if (modelData.key === "hn") ShellState.toggleDesktopHn();
                         }
                     }
                 }

@@ -39,6 +39,8 @@ PanelWindow {
 
             delegate: Rectangle {
                 id: toastCard
+                required property var modelData
+                readonly property var toastItem: modelData
                 Layout.fillWidth: true
                 radius: Theme.cardRadius
                 color: ShellState.glassEnabled ? "transparent" : Theme.bgSurfaceGlass
@@ -108,6 +110,52 @@ PanelWindow {
                             color: toastGlass.adaptiveTextMuted
                         }
 
+                        // Copy button
+                        Rectangle {
+                            width: 18
+                            height: 18
+                            radius: 9
+                            color: copyToastMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "copy"
+                                size: 10
+                                color: copyToastMouse.containsMouse ? toastGlass.adaptiveAccent(Theme.accentCyan) : toastGlass.adaptiveTextMuted
+                            }
+
+                            MouseArea {
+                                id: copyToastMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: NotificationService.copyNotification(modelData)
+                            }
+                        }
+
+                        // Mute app button
+                        Rectangle {
+                            width: 18
+                            height: 18
+                            radius: 9
+                            color: muteToastMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "bell-off"
+                                size: 10
+                                color: muteToastMouse.containsMouse ? toastGlass.adaptiveAccent(Theme.accentAmber) : toastGlass.adaptiveTextMuted
+                            }
+
+                            MouseArea {
+                                id: muteToastMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: NotificationService.toggleAppMute(modelData.appName)
+                            }
+                        }
+
                         // Close button
                         Rectangle {
                             width: 18
@@ -156,6 +204,49 @@ PanelWindow {
                         maximumLineCount: 3
                         elide: Text.ElideRight
                         visible: modelData.body && modelData.body.length > 0
+                    }
+
+                    // DBus Action Buttons
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 2
+                        spacing: 6
+                        visible: !!(toastCard.toastItem.actions && toastCard.toastItem.actions.length > 0)
+
+                        Repeater {
+                            model: toastCard.toastItem.actions || []
+                            delegate: Rectangle {
+                                required property var modelData
+                                height: 22
+                                implicitWidth: actLbl.implicitWidth + 14
+                                radius: 11
+                                color: actMouse.containsMouse
+                                    ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, toastGlass.effectiveLightBackdrop ? 0.30 : 0.24)
+                                    : (toastGlass.effectiveLightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.10) : Qt.rgba(1, 1, 1, 0.10))
+                                border.color: actMouse.containsMouse
+                                    ? toastGlass.adaptiveAccent(Theme.accentCyan)
+                                    : (toastGlass.effectiveLightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.22) : Qt.rgba(1, 1, 1, 0.20))
+                                border.width: 1
+
+                                Text {
+                                    id: actLbl
+                                    anchors.centerIn: parent
+                                    text: modelData.text
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: actMouse.containsMouse ? toastGlass.adaptiveAccent(Theme.accentCyan) : toastGlass.adaptiveTextPrimary
+                                }
+
+                                MouseArea {
+                                    id: actMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NotificationService.invokeAction(toastCard.toastItem.id, modelData.id, toastCard.toastItem.toastUid)
+                                }
+                            }
+                        }
                     }
                 }
             }

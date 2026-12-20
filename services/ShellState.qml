@@ -23,7 +23,7 @@ Singleton {
     property bool runnerOpen: false
     property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
-    property bool whatsappOpen: false
+    property bool teamsOpen: false
     property bool pieMenuOpen: false
     property int pieInitialSlice: -1
     property bool systemMonitorOpen: false
@@ -37,6 +37,8 @@ Singleton {
     property bool desktopAntigravityVisible: true
     property bool desktopPullRequestsVisible: true
     property bool desktopJiraVisible: true
+    property bool desktopHabitsVisible: true
+    property bool desktopHnVisible: true
     property bool desktopContextMenuOpen: false
     property real desktopContextMenuX: 120
     property real desktopContextMenuY: 120
@@ -84,6 +86,8 @@ Singleton {
     onDesktopAntigravityVisibleChanged:  Qt.callLater(root.saveShellSettings)
     onDesktopPullRequestsVisibleChanged: Qt.callLater(root.saveShellSettings)
     onDesktopJiraVisibleChanged:         Qt.callLater(root.saveShellSettings)
+    onDesktopHabitsVisibleChanged:       Qt.callLater(root.saveShellSettings)
+    onDesktopHnVisibleChanged:           Qt.callLater(root.saveShellSettings)
     onFontPresetChanged: {
         Theme.fontPreset = root.fontPreset;
         Qt.callLater(root.saveShellSettings);
@@ -102,6 +106,8 @@ Singleton {
             desktopAntigravityVisible: root.desktopAntigravityVisible,
             desktopPullRequestsVisible: root.desktopPullRequestsVisible,
             desktopJiraVisible: root.desktopJiraVisible,
+            desktopHabitsVisible: root.desktopHabitsVisible,
+            desktopHnVisible: root.desktopHnVisible,
             widgetPositions: root.widgetPositions,
             recentTimeCities: root.recentTimeCities
         }, null, 2);
@@ -226,6 +232,8 @@ Singleton {
                         if (typeof data.desktopAntigravityVisible === "boolean") root.desktopAntigravityVisible = data.desktopAntigravityVisible;
                         if (typeof data.desktopPullRequestsVisible === "boolean") root.desktopPullRequestsVisible = data.desktopPullRequestsVisible;
                         if (typeof data.desktopJiraVisible === "boolean") root.desktopJiraVisible = data.desktopJiraVisible;
+                        if (typeof data.desktopHabitsVisible === "boolean") root.desktopHabitsVisible = data.desktopHabitsVisible;
+                        if (typeof data.desktopHnVisible === "boolean") root.desktopHnVisible = data.desktopHnVisible;
                         if (data.widgetPositions && typeof data.widgetPositions === "object") {
                             root.widgetPositions = data.widgetPositions;
                         }
@@ -329,6 +337,14 @@ Singleton {
 
     function toggleDesktopJira() {
         root.desktopJiraVisible = !root.desktopJiraVisible;
+    }
+
+    function toggleDesktopHabits() {
+        root.desktopHabitsVisible = !root.desktopHabitsVisible;
+    }
+
+    function toggleDesktopHn() {
+        root.desktopHnVisible = !root.desktopHnVisible;
     }
 
     function openDesktopMenu(mx, my) {
@@ -453,14 +469,14 @@ Singleton {
             root.dockerOpen = false;
             root.runnerOpen = false;
         root.workflowsOpen = false;
-            root.whatsappOpen = false;
+            root.teamsOpen = false;
             WindowService.refresh();
         }
     }
 
-    function toggleWhatsApp() {
-        root.whatsappOpen = !root.whatsappOpen;
-        if (root.whatsappOpen) {
+    function toggleTeams() {
+        root.teamsOpen = !root.teamsOpen;
+        if (root.teamsOpen) {
             root.antigravityPanelOpen = false;
             root.sessionDialogOpen = false;
             root.controlCenterOpen = false;
@@ -469,10 +485,10 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
-        root.workflowsOpen = false;
+            root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.systemMonitorOpen = false;
-            WhatsAppService.refresh();
+            TeamsService.refresh();
         }
     }
 
@@ -499,7 +515,7 @@ Singleton {
         root.runnerOpen = false;
         root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
-        root.whatsappOpen = false;
+        root.teamsOpen = false;
         root.systemMonitorOpen = false;
         root.mediaCardOpen = false;
         root.pieMenuOpen = false;
@@ -539,7 +555,7 @@ Singleton {
             root.runnerOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
-            root.whatsappOpen = false;
+            root.teamsOpen = false;
             root.systemMonitorOpen = false;
             root.mediaCardOpen = false;
         }
@@ -724,6 +740,20 @@ Singleton {
     }
 
     IpcHandler {
+        target: "habits"
+        function toggle(): void { root.toggleDesktopHabits(); }
+        function show(): void { root.desktopHabitsVisible = true; }
+        function hide(): void { root.desktopHabitsVisible = false; }
+    }
+
+    IpcHandler {
+        target: "hackerNews"
+        function toggle(): void { root.toggleDesktopHn(); }
+        function show(): void { root.desktopHnVisible = true; }
+        function hide(): void { root.desktopHnVisible = false; }
+    }
+
+    IpcHandler {
         target: "agenda"
         function toggle(): void { root.clockShowCalendar = !root.clockShowCalendar; }
         function show(): void { root.clockShowCalendar = true; }
@@ -830,13 +860,13 @@ Singleton {
     }
 
     IpcHandler {
-        target: "whatsapp"
-        function toggle(): void { root.toggleWhatsApp(); }
-        function show(): void { root.closeAll(); root.whatsappOpen = true; }
-        function hide(): void { root.whatsappOpen = false; }
-        function refresh(): void { WhatsAppService.refresh(); }
-        function reconnect(): void { WhatsAppService.reconnectSession(); }
-        function startGateway(): void { WhatsAppService.startGateway(); }
+        target: "teams"
+        function toggle(): void { root.toggleTeams(); }
+        function show(): void { root.closeAll(); root.teamsOpen = true; }
+        function hide(): void { root.teamsOpen = false; }
+        function refresh(): void { TeamsService.refresh(); }
+        function renew(): void { TeamsService.renewSession(false); }
+        function auth(): void { TeamsService.renewSession(true); }
     }
 
     IpcHandler {

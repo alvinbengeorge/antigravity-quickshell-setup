@@ -32,6 +32,18 @@ Singleton {
         used_percent: 0
     })
 
+    property var net: ({
+        iface: "--",
+        ip: "--",
+        down_str: "0 B/s",
+        up_str: "0 B/s",
+        rx_total: "0 MB",
+        tx_total: "0 MB",
+        rx_kb: 0,
+        tx_kb: 0
+    })
+    property var _prevNet: null
+
     property var groups: []
     property var topByMem: []
     property var topByCpu: []
@@ -40,6 +52,7 @@ Singleton {
     property var cpuHistory: []
     property var ramHistory: []
     property var swapHistory: []
+    property var netHistory: []
     readonly property int maxHistory: 32
 
     property var inspectedProcess: ({})
@@ -204,6 +217,76 @@ Singleton {
         if (!dataProc.running) {
             root.loading = true;
             dataProc.running = true;
+            if (!netProc.running) netProc.running = true;
+        }
+    }
+
+    function _fmtRate(bytesPerSec) {
+        if (bytesPerSec >= 1024 * 1024) return (bytesPerSec / (1024 * 1024)).toFixed(1) + " MB/s";
+        if (bytesPerSec >= 1024) return (bytesPerSec / 1024).toFixed(1) + " KB/s";
+        return Math.round(bytesPerSec) + " B/s";
+    }
+
+    function _fmtBytes(bytes) {
+        if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    Process {
+        id: netProc
+        running: false
+        command: [
+            "python3", "-c",
+            "import json, subprocess, time\n" +
+            "iface, ip = '--', '--'\n" +
+            "rt = subprocess.run(['ip', '-4', 'route', 'show', 'default'], capture_output=True, text=True).stdout.splitlines()\n" +
+            "for l in rt:\n" +
+            "    p = l.split()\n" +
+            "    if 'dev' in p: iface = p[p.index('dev')+1]; break\n" +
+            "if iface != '--':\n" +
+            "    ad = subprocess.run(['ip', '-4', 'addr', 'show', iface], capture_output=True, text=True).stdout\n" +
+            "    for l in ad.splitlines():\n" +
+            "        if 'inet ' in l: ip = l.strip().split()[1].split('/')[0]; break\n" +
+            "rx, tx = 0, 0\n" +
+            "with open('/proc/net/dev') as f:\n" +
+            "    for l in f.readlines()[2:]:\n" +
+            "        k, v = l.split(':', 1)\n" +
+            "        k = k.strip()\n" +
+            "        if k == 'lo': continue\n" +
+            "        if iface == '--' or k == iface:\n" +
+            "            cols = v.split()\n" +
+            "            rx += int(cols[0]); tx += int(cols[8])\n" +
+            "print(json.dumps({'iface': iface, 'ip': ip, 'rx': rx, 'tx': tx, 'ts': time.time()}))"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text.trim());
+                    let downBps = 0;
+                    let upBps = 0;
+                    if (root._prevNet && d.ts > root._prevNet.ts) {
+                        const dt = d.ts - root._prevNet.ts;
+                        downBps = Math.max(0, (d.rx - root._prevNet.rx) / dt);
+                        upBps = Math.max(0, (d.tx - root._prevNet.tx) / dt);
+                    }
+                    root._prevNet = d;
+                    const totalKbps = (downBps + upBps) / 1024.0;
+                    const norm = Math.min(100, Math.round(Math.log10(1 + totalKbps) * 28));
+                    const nextHist = root.netHistory.slice(-(root.maxHistory - 1));
+                    nextHist.push(norm);
+                    root.netHistory = nextHist;
+                    root.net = {
+                        iface: d.iface || "--",
+                        ip: d.ip || "--",
+                        down_str: root._fmtRate(downBps),
+                        up_str: root._fmtRate(upBps),
+                        rx_total: root._fmtBytes(d.rx || 0),
+                        tx_total: root._fmtBytes(d.tx || 0),
+                        rx_kb: Math.round(downBps / 1024),
+                        tx_kb: Math.round(upBps / 1024)
+                    };
+                } catch(e) {}
+            }
         }
     }
 

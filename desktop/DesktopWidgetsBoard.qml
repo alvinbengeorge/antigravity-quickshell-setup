@@ -11,6 +11,8 @@ PanelWindow {
         || ShellState.desktopAntigravityVisible
         || ShellState.desktopPullRequestsVisible
         || ShellState.desktopJiraVisible
+        || ShellState.desktopHabitsVisible
+        || ShellState.desktopHnVisible
     )
 
     anchors {
@@ -24,9 +26,10 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "quickshell:desktop:widgets"
     WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: habitsWidget.addingHabit ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     property int topZ: 10
-    readonly property bool isDraggingAny: clockWidget.isDragging || agWidget.isDragging || prWidget.isDragging || jiraWidget.isDragging
+    readonly property bool isDraggingAny: clockWidget.isDragging || agWidget.isDragging || prWidget.isDragging || jiraWidget.isDragging || habitsWidget.isDragging || hnWidget.isDragging
 
     function bringToFront(w) {
         board.topZ += 1;
@@ -59,6 +62,18 @@ PanelWindow {
             width: jiraWidget.visible ? Math.round(jiraWidget.width) : 0
             height: jiraWidget.visible ? Math.round(jiraWidget.height) : 0
         }
+        Region {
+            x: habitsWidget.visible ? Math.round(habitsWidget.x) : 0
+            y: habitsWidget.visible ? Math.round(habitsWidget.y) : 0
+            width: habitsWidget.visible ? Math.round(habitsWidget.width) : 0
+            height: habitsWidget.visible ? Math.round(habitsWidget.height) : 0
+        }
+        Region {
+            x: hnWidget.visible ? Math.round(hnWidget.x) : 0
+            y: hnWidget.visible ? Math.round(hnWidget.y) : 0
+            width: hnWidget.visible ? Math.round(hnWidget.width) : 0
+            height: hnWidget.visible ? Math.round(hnWidget.height) : 0
+        }
     }
 
     Item {
@@ -85,6 +100,18 @@ PanelWindow {
 
         JiraWidget {
             id: jiraWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+
+        HabitTrackerWidget {
+            id: habitsWidget
+            boardItem: stage
+            onDragActivated: w => board.bringToFront(w)
+        }
+
+        HackerNewsWidget {
+            id: hnWidget
             boardItem: stage
             onDragActivated: w => board.bringToFront(w)
         }

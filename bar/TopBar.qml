@@ -27,11 +27,14 @@ PanelWindow {
         anchors.rightMargin: 16
         anchors.topMargin: 6
 
-        // Center Island (Antigravity Dynamic Island)
+        // Center Island (Antigravity Dynamic Island — centered when space allows, clamped cleanly away from rightRow)
         AntigravityIsland {
             id: centerIsland
-            anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
+            readonly property real idealX: (parent.width - width) / 2
+            readonly property real maxRightX: rightRow.x - width - 12
+            x: Math.max(wsPill.width + 12, Math.min(idealX, maxRightX))
+            maxAllowedWidth: Math.max(220, Math.min(460, rightRow.x - wsPill.width - 24))
         }
 
         // Left Island (Workspaces, Active Window & Active Apps / System Tray)
@@ -39,7 +42,7 @@ PanelWindow {
             id: leftRow
             anchors.left: parent.left
             anchors.right: centerIsland.left
-            anchors.rightMargin: 16
+            anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
@@ -50,15 +53,15 @@ PanelWindow {
 
             ActiveWindowPill {
                 id: activeWinPill
-                maxAllowedWidth: Math.max(60, leftRow.width - wsPill.width - (dockerPill.visible ? dockerPill.width + leftRow.spacing : 0) - (waPill.visible ? waPill.width + leftRow.spacing : 0) - (trayPill.visible ? trayPill.width + leftRow.spacing : 0) - leftRow.spacing - 12)
+                maxAllowedWidth: Math.max(60, leftRow.width - wsPill.width - (dockerPill.visible ? dockerPill.width + leftRow.spacing : 0) - (teamsPill.visible ? teamsPill.width + leftRow.spacing : 0) - (trayPill.visible ? trayPill.width + leftRow.spacing : 0) - leftRow.spacing - 12)
             }
 
             DockerPill {
                 id: dockerPill
             }
 
-            WhatsAppPill {
-                id: waPill
+            TeamsPill {
+                id: teamsPill
             }
 
             SystemTrayPill {
@@ -79,6 +82,7 @@ PanelWindow {
             spacing: 8
 
             FocusStatusPill {}
+            DnfPill {}
             SystemPill {}
             ClockPill {}
         }

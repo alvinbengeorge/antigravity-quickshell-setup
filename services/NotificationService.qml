@@ -9,6 +9,7 @@ Singleton {
 
     property var history: []
     property var activeToasts: []
+    property var mutedApps: []
     property int unreadCount: 0
     property bool dnd: false
     property real dndUntilEpoch: 0
@@ -30,6 +31,7 @@ Singleton {
             if (root.isLoaded) {
                 notifAdapter.dnd = root.dnd;
                 notifAdapter.history = root.history;
+                notifAdapter.mutedApps = root.mutedApps;
                 notifFileView.writeAdapter();
             }
         }
@@ -48,6 +50,9 @@ Singleton {
             if (notifAdapter.history && Array.isArray(notifAdapter.history)) {
                 root.history = notifAdapter.history;
             }
+            if (notifAdapter.mutedApps && Array.isArray(notifAdapter.mutedApps)) {
+                root.mutedApps = notifAdapter.mutedApps;
+            }
             root.isLoaded = true;
         }
         onLoadFailed: error => {
@@ -60,6 +65,7 @@ Singleton {
             id: notifAdapter
             property bool dnd: false
             property var history: []
+            property var mutedApps: []
         }
     }
 
@@ -67,6 +73,7 @@ Singleton {
         if (!root.isLoaded) return;
         notifAdapter.dnd = root.dnd;
         notifAdapter.history = root.history;
+        notifAdapter.mutedApps = root.mutedApps;
         notifWriteTimer.restart();
     }
 
@@ -88,6 +95,19 @@ Singleton {
             const now = new Date();
             const timeStr = Qt.formatTime(now, "HH:mm");
 
+            const actionList = [];
+            if (notification.actions) {
+                for (let i = 0; i < notification.actions.length; i++) {
+                    const act = notification.actions[i];
+                    if (act && (act.text || act.identifier)) {
+                        actionList.push({
+                            "id": String(act.identifier || i),
+                            "text": String(act.text || act.identifier || "Action")
+                        });
+                    }
+                }
+            }
+
             const item = {
                 "id": notification.id,
                 "appName": notification.appName || "System",
@@ -95,7 +115,8 @@ Singleton {
                 "summary": notification.summary || "Notification",
                 "body": notification.body || "",
                 "time": timeStr,
-                "urgency": notification.urgency !== undefined ? notification.urgency : 1
+                "urgency": notification.urgency !== undefined ? notification.urgency : 1,
+                "actions": actionList
             };
 
             // Prepend to history, avoid duplicates
@@ -104,8 +125,8 @@ Singleton {
             root.history = newHistory;
             root.saveState();
 
-            // If not in Do Not Disturb, show toast and increment unread
-            if (!root.dnd) {
+            // If not in Do Not Disturb and app is not muted, show toast and increment unread
+            if (!root.dnd && !root.isAppMuted(item.appName)) {
                 root.unreadCount++;
                 root.showToast(item);
             }
@@ -189,5 +210,88 @@ Singleton {
 
     function markAllRead() {
         root.unreadCount = 0;
+    }
+
+    function hasLiveNotification(id) {
+        return !!root.activeNotifMap[id];
+    }
+
+    function invokeAction(notifId, actionId, toastUid) {
+        const notif = root.activeNotifMap[notifId];
+        if (notif && notif.actions) {
+            for (let i = 0; i < notif.actions.length; i++) {
+                const act = notif.actions[i];
+                if (String(act.identifier || i) === String(actionId)) {
+                    try {
+                        act.invoke();
+                    } catch(e) {
+                        console.log("Notification action invoke error:", e);
+                    }
+                    break;
+                }
+            }
+        }
+        if (toastUid !== undefined && toastUid !== null) {
+            root.dismissToast(toastUid);
+        }
+    }
+
+    function isAppMuted(appName) {
+        const key = String(appName || "System").toLowerCase();
+        return (root.mutedApps || []).indexOf(key) !== -1;
+    }
+
+    function toggleAppMute(appName) {
+        const key = String(appName || "System").toLowerCase();
+        const list = (root.mutedApps || []).slice();
+        const idx = list.indexOf(key);
+        if (idx >= 0) {
+            list.splice(idx, 1);
+        } else {
+            list.push(key);
+            root.activeToasts = root.activeToasts.filter(t => String(t.appName || "System").toLowerCase() !== key);
+        }
+        root.mutedApps = list;
+        root.saveState();
+    }
+
+    function clearAppHistory(appName) {
+        const key = String(appName || "System").toLowerCase();
+        for (let i = 0; i < root.history.length; i++) {
+            const h = root.history[i];
+            if (String(h.appName || "System").toLowerCase() === key && root.activeNotifMap[h.id]) {
+                try { root.activeNotifMap[h.id].dismiss(); } catch(e) {}
+                delete root.activeNotifMap[h.id];
+            }
+        }
+        root.history = root.history.filter(h => String(h.appName || "System").toLowerCase() !== key);
+        root.saveState();
+    }
+
+    function copyNotification(item) {
+        if (!item) return;
+        const parts = [];
+        if (item.summary) parts.push(item.summary);
+        if (item.body) parts.push(item.body);
+        const text = parts.join("\n");
+        if (!text) return;
+        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", text]);
+    }
+
+    readonly property var groupedHistory: {
+        const groups = [];
+        const byApp = {};
+        const list = root.history || [];
+        for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            const app = item.appName || "System";
+            const key = app.toLowerCase();
+            if (!byApp[key]) {
+                byApp[key] = { appName: app, items: [], isMuted: root.isAppMuted(app) };
+                groups.push(byApp[key]);
+            }
+            byApp[key].items.push(item);
+        }
+        return groups;
     }
 }

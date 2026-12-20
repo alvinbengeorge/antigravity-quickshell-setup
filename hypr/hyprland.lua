@@ -14,11 +14,11 @@ hl.monitor({
     scale    = 1,
 })
 
--- HDMI-A-1 (1920x1080@60.00 @ 3840x0):
+-- HDMI-A-1 (1920x1080@60.00 @ 0x0):
 hl.monitor({
     output   = "HDMI-A-1",
     mode     = "1920x1080@60.00",
-    position = "3840x0",
+    position = "0x0",
     scale    = 1,
 })
 

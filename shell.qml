@@ -57,7 +57,7 @@ ShellRoot {
     WindowSwitcher {}
     NotificationToasts {}
     DesktopContextMenu {}
-    WhatsAppPanel {}
+    TeamsPanel {}
     SystemMonitor {}
     MediaDropdown {}
     WorkspacePreview {}
