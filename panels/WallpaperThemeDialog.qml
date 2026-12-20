@@ -109,6 +109,7 @@ PanelWindow {
         if (t === "zoom") return "Zoom";
         if (t === "burn") return "Burn";
         if (t === "fade") return "Fade";
+        if (t === "ink") return "Liquid Ink";
         return "Ripple";
     }
 

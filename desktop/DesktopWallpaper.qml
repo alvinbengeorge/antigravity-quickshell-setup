@@ -204,6 +204,7 @@ PanelWindow {
                 if (t === "zoom") return 2.0;
                 if (t === "burn") return 3.0;
                 if (t === "fade") return 4.0;
+                if (t === "ink") return 5.0;
                 return 0.0; // ripple
             }
             property vector2d uResolution: Qt.vector2d(Math.max(1, crossFadeLayer.width), Math.max(1, crossFadeLayer.height))

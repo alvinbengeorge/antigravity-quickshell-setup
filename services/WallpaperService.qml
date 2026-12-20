@@ -17,7 +17,7 @@ Singleton {
     property real dimOpacity: 0.22 // subtle dark scrim for contrast
     property bool parallaxEnabled: true
     property real parallaxStrength: 1.0
-    property string transitionType: "ripple" // "ripple", "wipe", "zoom", "burn", "fade"
+    property string transitionType: "ink" // "ripple", "wipe", "zoom", "burn", "fade", "ink"
     property int autoSwitchSeconds: 0 // 0 = OFF, 30, 60, 300, 600, 900
     property string atmosphereMode: "off" // "off", "aurora", "rain", "motes"
     property bool liteModeActive: false
@@ -187,13 +187,13 @@ Singleton {
     }
 
     function setTransitionType(t) {
-        if (["ripple", "wipe", "zoom", "burn", "fade"].includes(t)) {
+        if (["ripple", "wipe", "zoom", "burn", "fade", "ink"].includes(t)) {
             root.transitionType = t;
         }
     }
 
     function cycleTransitionType() {
-        const types = ["ripple", "wipe", "zoom", "burn", "fade"];
+        const types = ["ripple", "wipe", "zoom", "burn", "fade", "ink"];
         const idx = types.indexOf(root.transitionType || "ripple");
         root.transitionType = types[(idx + 1) % types.length];
     }
