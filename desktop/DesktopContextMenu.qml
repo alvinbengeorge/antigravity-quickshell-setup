@@ -129,7 +129,8 @@ PanelWindow {
                     { key: "jira",        label: "Jira Issues",        icon: "check",      accent: Theme.accentSky,     active: ShellState.desktopJiraVisible },
                     { key: "habits",      label: "Daily Habits",       icon: "activity",   accent: Theme.accentEmerald, active: ShellState.desktopHabitsVisible },
                     { key: "hn",          label: "Hacker News",        icon: "globe",      accent: Theme.accentAmber,   active: ShellState.desktopHnVisible },
-                    { key: "focus",       label: "Focus Timer",        icon: "clock",      accent: Theme.accentCyan,    active: ShellState.desktopFocusVisible }
+                    { key: "focus",       label: "Focus Timer",        icon: "clock",      accent: Theme.accentCyan,    active: ShellState.desktopFocusVisible },
+                    { key: "visualizer",  label: "Audio Visualizer",   icon: "music",      accent: Theme.accentViolet,  active: ShellState.desktopVisualizerVisible }
                 ]
 
                 delegate: Rectangle {
@@ -202,6 +203,7 @@ PanelWindow {
                             else if (modelData.key === "habits") ShellState.toggleDesktopHabits();
                             else if (modelData.key === "hn") ShellState.toggleDesktopHn();
                             else if (modelData.key === "focus") ShellState.toggleDesktopFocus();
+                            else if (modelData.key === "visualizer") ShellState.toggleDesktopVisualizer();
                         }
                     }
                 }
@@ -220,6 +222,7 @@ PanelWindow {
             Repeater {
                 model: [
                     { id: "wp",       label: "Wallpaper & Theme",      icon: "palette",       badge: "" },
+                    { id: "quake",    label: "Quick Shell Drawer",     icon: "terminal",      badge: "" },
                     { id: "nextWp",   label: "Next Wallpaper",         icon: "chevron-right", badge: "" },
                     { id: "parallax",   label: "3D Parallax",            icon: "layers",        badge: WallpaperService.parallaxEnabled ? "ON" : "OFF" },
                     { id: "atmosphere", label: "Atmosphere FX",          icon: "sparkles",      badge: (WallpaperService.atmosphereMode || "off").toUpperCase() },
@@ -276,6 +279,9 @@ PanelWindow {
                             if (modelData.id === "wp") {
                                 ShellState.closeDesktopMenu();
                                 ShellState.toggleWallpaperThemeDialog();
+                            } else if (modelData.id === "quake") {
+                                ShellState.closeDesktopMenu();
+                                ShellState.toggleQuake();
                             } else if (modelData.id === "nextWp") {
                                 WallpaperService.nextWallpaper();
                             } else if (modelData.id === "parallax") {

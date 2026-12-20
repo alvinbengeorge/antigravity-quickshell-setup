@@ -326,6 +326,8 @@ DraggableWidget {
                     shapeType: "cookie12"
                     fillColor: Theme.m3PrimaryContainer
                     opacity: 0.90
+                    scale: 1.0 + ((MediaService.isPlaying && !ShellState.liteMode) ? AudioVisualizerService.b0 * 0.08 : 0.0)
+                    Behavior on scale { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
 
                     RotationAnimation on rotation {
                         from: 0

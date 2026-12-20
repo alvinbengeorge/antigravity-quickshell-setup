@@ -74,6 +74,21 @@ pub fn run(_args: &[String]) {
         }
     }
 
+    const NUM_BARS: usize = 32;
+    let mut bar_bins: Vec<Vec<usize>> = Vec::with_capacity(NUM_BARS);
+    let min_freq = 32.0f32;
+    let max_freq = 10000.0f32;
+    let log_ratio = (max_freq / min_freq).ln();
+    for bi in 0..NUM_BARS {
+        let f_lo = min_freq * (log_ratio * (bi as f32 / NUM_BARS as f32)).exp();
+        let f_hi = min_freq * (log_ratio * ((bi + 1) as f32 / NUM_BARS as f32)).exp();
+        let k_lo = ((f_lo / df).floor() as usize).max(1).min(num_bins - 1);
+        let k_hi = ((f_hi / df).ceil() as usize).max(k_lo + 1).min(num_bins);
+        bar_bins.push((k_lo..k_hi).collect());
+    }
+    let mut bar_peaks = [6.0f32; NUM_BARS];
+    let mut bar_smooth = [0.0f32; NUM_BARS];
+
     let mut peaks = [14.0f32, 6.0, 1.4, 0.40];
     let min_peaks = [5.0f32, 2.0, 0.45, 0.12];
     let mut smooth = [0.0f32; 4];
@@ -123,7 +138,14 @@ pub fn run(_args: &[String]) {
                 }
                 was_silent = true;
                 smooth = [0.0; 4];
-                if writeln!(stdout, "{{\"b0\":0.00,\"b1\":0.00,\"b2\":0.00,\"b3\":0.00}}").is_err()
+                bar_smooth = [0.0; NUM_BARS];
+                let zeros = vec!["0.00"; NUM_BARS].join(",");
+                if writeln!(
+                    stdout,
+                    "{{\"b0\":0.00,\"b1\":0.00,\"b2\":0.00,\"b3\":0.00,\"bars\":[{}]}}",
+                    zeros
+                )
+                .is_err()
                     || stdout.flush().is_err()
                 {
                     return;
@@ -168,10 +190,36 @@ pub fn run(_args: &[String]) {
                     smooth[i] = smooth[i] * (1.0 - attack) + norm * attack;
                 }
 
+                let mut bars_str = String::with_capacity(NUM_BARS * 5);
+                for bi in 0..NUM_BARS {
+                    let bins = &bar_bins[bi];
+                    let raw = if bins.is_empty() {
+                        0.0
+                    } else {
+                        bins.iter().map(|&idx| mags[idx]).sum::<f32>() / bins.len() as f32
+                    };
+                    // Higher frequencies naturally have smaller raw FFT energy
+                    let tilt = 1.0 + (bi as f32 / NUM_BARS as f32) * 3.8;
+                    let weighted = raw * tilt;
+                    let floor = (2.8f32 - (bi as f32 / NUM_BARS as f32) * 1.6).max(0.6);
+                    bar_peaks[bi] = (bar_peaks[bi] * 0.992).max(floor);
+                    if weighted > bar_peaks[bi] {
+                        bar_peaks[bi] = weighted;
+                    }
+                    let norm = (weighted / bar_peaks[bi]).clamp(0.0, 1.0).powf(1.25);
+                    let attack = if norm > bar_smooth[bi] { 0.62 } else { 0.24 };
+                    bar_smooth[bi] = bar_smooth[bi] * (1.0 - attack) + norm * attack;
+                    if bi > 0 {
+                        bars_str.push(',');
+                    }
+                    use std::fmt::Write as _;
+                    let _ = write!(bars_str, "{:.2}", bar_smooth[bi]);
+                }
+
                 if writeln!(
                     stdout,
-                    "{{\"b0\":{:.2},\"b1\":{:.2},\"b2\":{:.2},\"b3\":{:.2}}}",
-                    smooth[0], smooth[1], smooth[2], smooth[3]
+                    "{{\"b0\":{:.2},\"b1\":{:.2},\"b2\":{:.2},\"b3\":{:.2},\"bars\":[{}]}}",
+                    smooth[0], smooth[1], smooth[2], smooth[3], bars_str
                 )
                 .is_err()
                     || stdout.flush().is_err()

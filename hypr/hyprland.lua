@@ -199,7 +199,7 @@ hl.window_rule({
 -- Quickshell Compositor Blur Rules (Panels, Dialogs & Modals only; TopBar & OSD remain pure transparent)
 hl.layer_rule({
     blur = true,
-    match = { namespace = "quickshell:(session|antigravity:hud|clipboard|wallpapertheme|displaysettings|shortcuts|docker|runner|windowswitcher|whatsapp|systemmonitor|controlcenter|omnibar|notifications)" }
+    match = { namespace = "quickshell:(session|antigravity:hud|clipboard|wallpapertheme|displaysettings|shortcuts|docker|runner|quake|windowswitcher|whatsapp|systemmonitor|controlcenter|omnibar|notifications)" }
 })
 
 ---------------------

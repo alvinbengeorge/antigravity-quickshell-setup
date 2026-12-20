@@ -21,6 +21,7 @@ Singleton {
     property bool shortcutsOpen: false
     property bool dockerOpen: false
     property bool runnerOpen: false
+    property bool quakeOpen: false
     property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
     property bool teamsOpen: false
@@ -40,6 +41,7 @@ Singleton {
     property bool desktopHabitsVisible: true
     property bool desktopHnVisible: true
     property bool desktopFocusVisible: true
+    property bool desktopVisualizerVisible: true
     property bool widgetsLocked: false
     property bool desktopContextMenuOpen: false
     property real desktopContextMenuX: 120
@@ -96,6 +98,7 @@ Singleton {
     onDesktopHabitsVisibleChanged:       Qt.callLater(root.saveShellSettings)
     onDesktopHnVisibleChanged:           Qt.callLater(root.saveShellSettings)
     onDesktopFocusVisibleChanged:        Qt.callLater(root.saveShellSettings)
+    onDesktopVisualizerVisibleChanged:   Qt.callLater(root.saveShellSettings)
     onWidgetsLockedChanged:              Qt.callLater(root.saveShellSettings)
     onFontPresetChanged: {
         Theme.fontPreset = root.fontPreset;
@@ -118,6 +121,7 @@ Singleton {
             desktopHabitsVisible: root.desktopHabitsVisible,
             desktopHnVisible: root.desktopHnVisible,
             desktopFocusVisible: root.desktopFocusVisible,
+            desktopVisualizerVisible: root.desktopVisualizerVisible,
             widgetsLocked: root.widgetsLocked,
             widgetPositions: root.widgetPositions,
             recentTimeCities: root.recentTimeCities
@@ -278,6 +282,7 @@ Singleton {
                         if (typeof data.desktopHabitsVisible === "boolean") root.desktopHabitsVisible = data.desktopHabitsVisible;
                         if (typeof data.desktopHnVisible === "boolean") root.desktopHnVisible = data.desktopHnVisible;
                         if (typeof data.desktopFocusVisible === "boolean") root.desktopFocusVisible = data.desktopFocusVisible;
+                        if (typeof data.desktopVisualizerVisible === "boolean") root.desktopVisualizerVisible = data.desktopVisualizerVisible;
                         if (typeof data.widgetsLocked === "boolean") root.widgetsLocked = data.widgetsLocked;
                         if (data.widgetPositions && typeof data.widgetPositions === "object") {
                             root.widgetPositions = data.widgetPositions;
@@ -404,6 +409,10 @@ Singleton {
         root.desktopFocusVisible = !root.desktopFocusVisible;
     }
 
+    function toggleDesktopVisualizer() {
+        root.desktopVisualizerVisible = !root.desktopVisualizerVisible;
+    }
+
     function toggleWidgetsLocked() {
         root.widgetsLocked = !root.widgetsLocked;
     }
@@ -497,6 +506,7 @@ Singleton {
             root.clipboardOpen = false;
             root.wallpaperThemeDialogOpen = false;
             root.runnerOpen = false;
+        root.quakeOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             DockerService.refresh();
@@ -529,6 +539,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
+        root.quakeOpen = false;
         root.workflowsOpen = false;
             root.teamsOpen = false;
             WindowService.refresh();
@@ -546,6 +557,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
+        root.quakeOpen = false;
             root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.systemMonitorOpen = false;
@@ -574,6 +586,7 @@ Singleton {
         root.wallpaperThemeDialogOpen = false;
         root.dockerOpen = false;
         root.runnerOpen = false;
+        root.quakeOpen = false;
         root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
         root.teamsOpen = false;
@@ -588,6 +601,12 @@ Singleton {
         const next = !root.displaySettingsOpen;
         if (next) root.closeAll();
         root.displaySettingsOpen = next;
+    }
+
+    function toggleQuake() {
+        const next = !root.quakeOpen;
+        if (next) root.closeAll();
+        root.quakeOpen = next;
     }
 
     function toggleShortcuts() {
@@ -614,6 +633,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.dockerOpen = false;
             root.runnerOpen = false;
+        root.quakeOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.teamsOpen = false;
@@ -821,6 +841,20 @@ Singleton {
         function hide(): void { root.desktopFocusVisible = false; }
         function start(minutes: int): void { root.startFocusTimer((minutes > 0 ? minutes : 25) * 60, "Focus"); }
         function stop(): void { root.stopFocusTimer(); }
+    }
+
+    IpcHandler {
+        target: "visualizer"
+        function toggle(): void { root.toggleDesktopVisualizer(); }
+        function show(): void { root.desktopVisualizerVisible = true; }
+        function hide(): void { root.desktopVisualizerVisible = false; }
+    }
+
+    IpcHandler {
+        target: "quake"
+        function toggle(): void { root.toggleQuake(); }
+        function show(): void { root.closeAll(); root.quakeOpen = true; }
+        function hide(): void { root.quakeOpen = false; }
     }
 
     IpcHandler {

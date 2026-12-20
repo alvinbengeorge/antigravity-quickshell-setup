@@ -42,6 +42,16 @@ ShellRoot {
         }
     }
 
+    // Audio-Reactive Desktop Visualizer (bottom spectrum bars when media plays)
+    Variants {
+        model: Quickshell.screens
+
+        DesktopVisualizer {
+            required property ShellScreen modelData
+            screen: modelData
+        }
+    }
+
     // Centered & Dropdown Overlays
     AntigravityPanel {}
     Omnibar {}
@@ -62,6 +72,7 @@ ShellRoot {
     MediaDropdown {}
     WorkspacePreview {}
     RadialPieMenu {}
+    QuakeDrawer {}
 
     // Multi-screen On-Screen Display (OSD) Pill
     Variants {

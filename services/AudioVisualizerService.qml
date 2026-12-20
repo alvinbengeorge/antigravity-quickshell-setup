@@ -10,6 +10,7 @@ Singleton {
     property real b1: 0.0
     property real b2: 0.0
     property real b3: 0.0
+    property var bars: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 
     readonly property string binPath: Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/audio_beat_tracker"
 
@@ -32,6 +33,9 @@ Singleton {
                     root.b1 = parsed.b1;
                     root.b2 = parsed.b2;
                     root.b3 = parsed.b3;
+                    if (Array.isArray(parsed.bars) && parsed.bars.length > 0) {
+                        root.bars = parsed.bars;
+                    }
                 } catch(e) {}
             }
         }
@@ -58,6 +62,7 @@ Singleton {
                 root.b1 = 0.0;
                 root.b2 = 0.0;
                 root.b3 = 0.0;
+                root.bars = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
                 Quickshell.execDetached(["pkill", "-f", "audio_beat_tracker"]);
             } else if (!ShellState.liteMode) {
                 trackerProc.running = true;
@@ -75,6 +80,7 @@ Singleton {
                 root.b1 = 0.0;
                 root.b2 = 0.0;
                 root.b3 = 0.0;
+                root.bars = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
                 Quickshell.execDetached(["pkill", "-f", "audio_beat_tracker"]);
             } else {
                 trackerProc.running = true;

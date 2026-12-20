@@ -13,6 +13,12 @@ DraggableWidget {
     cardPadding: 14
     cardRadius: 16
     accentColor: root.isBreak ? Theme.accentEmerald : Theme.accentCyan
+    readonly property color adaptiveAccent: root.lightBackdrop ? Qt.darker(root.accentColor, 2.1) : root.accentColor
+    readonly property color adaptiveAmber: root.lightBackdrop ? Qt.darker(Theme.accentAmber, 2.2) : Theme.accentAmber
+    readonly property color adaptiveEmerald: root.lightBackdrop ? Qt.darker(Theme.accentEmerald, 2.1) : Theme.accentEmerald
+    readonly property color softSurface: root.lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.08) : Qt.rgba(1, 1, 1, 0.06)
+    readonly property color softHover: root.lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.15) : Qt.rgba(1, 1, 1, 0.12)
+    readonly property color softBorder: root.lightBackdrop ? Qt.rgba(0.06, 0.09, 0.16, 0.22) : Qt.rgba(1, 1, 1, 0.12)
     defaultX: 780
     defaultY: 76
 
@@ -46,6 +52,7 @@ DraggableWidget {
     onIsRunningChanged: ringCanvas.requestPaint()
     onIsPausedChanged: ringCanvas.requestPaint()
     onIsBreakChanged: ringCanvas.requestPaint()
+    onLightBackdropChanged: ringCanvas.requestPaint()
 
     ColumnLayout {
         anchors.fill: parent
@@ -72,8 +79,8 @@ DraggableWidget {
                     anchors.fill: parent
                     radius: 7
                     visible: !ShellState.materialEnabled
-                    color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.16)
-                    border.color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.35)
+                    color: Qt.rgba(root.adaptiveAccent.r, root.adaptiveAccent.g, root.adaptiveAccent.b, root.lightBackdrop ? 0.14 : 0.16)
+                    border.color: Qt.rgba(root.adaptiveAccent.r, root.adaptiveAccent.g, root.adaptiveAccent.b, root.lightBackdrop ? 0.45 : 0.35)
                     border.width: 1
                 }
 
@@ -83,7 +90,7 @@ DraggableWidget {
                     size: 12
                     color: ShellState.materialEnabled
                         ? (root.isBreak ? Theme.m3OnSecondaryContainer : Theme.m3OnPrimaryContainer)
-                        : root.accentColor
+                        : root.adaptiveAccent
                 }
             }
 
@@ -108,11 +115,11 @@ DraggableWidget {
                 color: ShellState.focusAutoDnd
                     ? (ShellState.materialEnabled
                         ? Theme.m3SecondaryContainer
-                        : Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.20))
-                    : (ShellState.materialEnabled ? Theme.m3SurfaceHigh : Qt.rgba(1, 1, 1, 0.06))
+                        : Qt.rgba(root.adaptiveAmber.r, root.adaptiveAmber.g, root.adaptiveAmber.b, root.lightBackdrop ? 0.16 : 0.20))
+                    : (ShellState.materialEnabled ? Theme.m3SurfaceHigh : root.softSurface)
                 border.color: ShellState.materialEnabled
                     ? "transparent"
-                    : (ShellState.focusAutoDnd ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.55) : Qt.rgba(1, 1, 1, 0.14))
+                    : (ShellState.focusAutoDnd ? Qt.rgba(root.adaptiveAmber.r, root.adaptiveAmber.g, root.adaptiveAmber.b, 0.55) : root.softBorder)
                 border.width: ShellState.materialEnabled ? 0 : 1
 
                 RowLayout {
@@ -123,7 +130,7 @@ DraggableWidget {
                         name: ShellState.focusAutoDnd ? "bell-off" : "bell"
                         size: 9
                         color: ShellState.focusAutoDnd
-                            ? (ShellState.materialEnabled ? Theme.m3OnSecondaryContainer : Theme.accentAmber)
+                            ? (ShellState.materialEnabled ? Theme.m3OnSecondaryContainer : root.adaptiveAmber)
                             : root.glassTextMuted
                     }
                     Text {
@@ -132,7 +139,7 @@ DraggableWidget {
                         font.pixelSize: 8
                         font.bold: true
                         color: ShellState.focusAutoDnd
-                            ? (ShellState.materialEnabled ? Theme.m3OnSecondaryContainer : Theme.accentAmber)
+                            ? (ShellState.materialEnabled ? Theme.m3OnSecondaryContainer : root.adaptiveAmber)
                             : root.glassTextMuted
                     }
                 }
@@ -209,8 +216,8 @@ DraggableWidget {
                         ctx.arc(cx, cy, r, start, start + sweep, false);
                         ctx.lineCap = "round";
                         const col = root.isPaused
-                            ? Theme.accentAmber
-                            : (root.isBreak ? Theme.accentEmerald : Theme.accentCyan);
+                            ? root.adaptiveAmber
+                            : (root.isBreak ? root.adaptiveEmerald : root.adaptiveAccent);
                         ctx.strokeStyle = col.toString();
                         ctx.lineWidth = ShellState.materialEnabled ? 6 : 5;
                         ctx.stroke();
@@ -244,7 +251,7 @@ DraggableWidget {
                     font.bold: true
                     color: ShellState.materialEnabled
                         ? (root.isBreak ? Theme.m3OnSecondaryContainer : Theme.m3OnPrimaryContainer)
-                        : (root.isPaused ? Theme.accentAmber : root.accentColor)
+                        : (root.isPaused ? root.adaptiveAmber : root.adaptiveAccent)
                     opacity: 0.85
                 }
             }
@@ -279,13 +286,13 @@ DraggableWidget {
                     color: selected
                         ? (ShellState.materialEnabled
                             ? (modelData.label === "Break" ? Theme.m3SecondaryContainer : Theme.m3PrimaryContainer)
-                            : Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.22))
+                            : Qt.rgba(root.adaptiveAccent.r, root.adaptiveAccent.g, root.adaptiveAccent.b, root.lightBackdrop ? 0.18 : 0.22))
                         : (presetMouse.containsMouse
-                            ? (ShellState.materialEnabled ? Theme.m3SurfaceHighest : Qt.rgba(1, 1, 1, 0.12))
-                            : (ShellState.materialEnabled ? Theme.m3SurfaceHigh : Qt.rgba(1, 1, 1, 0.06)))
+                            ? (ShellState.materialEnabled ? Theme.m3SurfaceHighest : root.softHover)
+                            : (ShellState.materialEnabled ? Theme.m3SurfaceHigh : root.softSurface))
                     border.color: ShellState.materialEnabled
                         ? "transparent"
-                        : (selected ? root.accentColor : Qt.rgba(1, 1, 1, 0.10))
+                        : (selected ? root.adaptiveAccent : root.softBorder)
                     border.width: ShellState.materialEnabled ? 0 : 1
 
                     Text {
@@ -297,7 +304,7 @@ DraggableWidget {
                         color: selected
                             ? (ShellState.materialEnabled
                                 ? (modelData.label === "Break" ? Theme.m3OnSecondaryContainer : Theme.m3OnPrimaryContainer)
-                                : root.accentColor)
+                                : root.adaptiveAccent)
                             : root.glassTextMuted
                     }
 
@@ -329,11 +336,11 @@ DraggableWidget {
                 color: ShellState.materialEnabled
                     ? "transparent"
                     : (root.isRunning && !root.isPaused
-                        ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.22)
-                        : Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.24))
+                        ? Qt.rgba(root.adaptiveAmber.r, root.adaptiveAmber.g, root.adaptiveAmber.b, root.lightBackdrop ? 0.18 : 0.22)
+                        : Qt.rgba(root.adaptiveAccent.r, root.adaptiveAccent.g, root.adaptiveAccent.b, root.lightBackdrop ? 0.18 : 0.24))
                 border.color: ShellState.materialEnabled
                     ? "transparent"
-                    : (root.isRunning && !root.isPaused ? Theme.accentAmber : root.accentColor)
+                    : (root.isRunning && !root.isPaused ? root.adaptiveAmber : root.adaptiveAccent)
                 border.width: ShellState.materialEnabled ? 0 : 1
 
                 Rectangle {
@@ -353,7 +360,7 @@ DraggableWidget {
                         size: 13
                         color: ShellState.materialEnabled
                             ? (root.isRunning && !root.isPaused ? Theme.m3OnSecondaryContainer : Theme.m3OnPrimaryContainer)
-                            : (root.isRunning && !root.isPaused ? Theme.accentAmber : root.accentColor)
+                            : (root.isRunning && !root.isPaused ? root.adaptiveAmber : root.adaptiveAccent)
                     }
 
                     Text {
@@ -363,7 +370,7 @@ DraggableWidget {
                         font.bold: true
                         color: ShellState.materialEnabled
                             ? (root.isRunning && !root.isPaused ? Theme.m3OnSecondaryContainer : Theme.m3OnPrimaryContainer)
-                            : (root.isRunning && !root.isPaused ? Theme.accentAmber : root.accentColor)
+                            : (root.isRunning && !root.isPaused ? root.adaptiveAmber : root.adaptiveAccent)
                     }
                 }
 
@@ -400,8 +407,8 @@ DraggableWidget {
                     anchors.fill: parent
                     radius: 11
                     visible: !ShellState.materialEnabled
-                    color: resetMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.06)
-                    border.color: Qt.rgba(1, 1, 1, 0.14)
+                    color: resetMouse.containsMouse ? root.softHover : root.softSurface
+                    border.color: root.softBorder
                     border.width: 1
                 }
 

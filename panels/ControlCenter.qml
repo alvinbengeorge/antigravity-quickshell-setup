@@ -27,6 +27,16 @@ PanelWindow {
 
     property string activeTab: "controls"
     property var now: new Date()
+    readonly property bool lightBg: panelGlass.effectiveLightBackdrop
+    readonly property color ccText: lightBg ? "#0F172A" : Theme.textPrimary
+    readonly property color ccSubText: lightBg ? "#1E293B" : Theme.textSecondary
+    readonly property color ccMuted: lightBg ? "#334155" : Theme.textMuted
+    readonly property color ccCard: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.08) : Theme.bgCard
+    readonly property color ccPill: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.11) : Theme.bgPill
+    readonly property color ccBase: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.09) : Theme.bgBase
+    readonly property color ccHover: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.16) : Theme.bgHover
+    readonly property color ccBorder: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.20) : Theme.borderDim
+    function ccAccent(col) { return lightBg ? Qt.darker(col, 2.15) : col; }
     onVisibleChanged: {
         if (visible) {
             mainFlickable.contentY = 0;
@@ -65,8 +75,11 @@ PanelWindow {
         border.width: ShellState.glassEnabled ? 0 : 1
 
         LiquidGlassSurface {
+            id: panelGlass
             radius: Theme.cardRadius
             visible: ShellState.glassEnabled
+            popupSurface: true
+            textProtection: true
             accentColor: Theme.accentCyan
             showShadow: true
         }
@@ -123,7 +136,7 @@ PanelWindow {
                 Icon {
                     name: "sliders"
                     size: 13
-                    color: Theme.accentCyan
+                    color: controlCenterWindow.ccAccent(Theme.accentCyan)
                 }
 
                 Text {
@@ -131,7 +144,7 @@ PanelWindow {
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     font.bold: true
-                    color: Theme.accentCyan
+                    color: controlCenterWindow.ccAccent(Theme.accentCyan)
                 }
                 Item { Layout.fillWidth: true }
                 // Refresh button
@@ -139,13 +152,13 @@ PanelWindow {
                     width: 24
                     height: 24
                     radius: 12
-                    color: refreshMouse.containsMouse ? Theme.bgHover : "transparent"
+                    color: refreshMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                     Icon {
                         anchors.centerIn: parent
                         name: "refresh-cw"
                         size: 12
-                        color: refreshMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                        color: refreshMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                     }
 
                     MouseArea {
@@ -163,8 +176,8 @@ PanelWindow {
                 Layout.fillWidth: true
                 height: 32
                 radius: 8
-                color: Theme.bgBase
-                border.color: Theme.borderDim
+                color: controlCenterWindow.ccBase
+                border.color: controlCenterWindow.ccBorder
                 border.width: 1
 
                 RowLayout {
@@ -178,7 +191,7 @@ PanelWindow {
                         Layout.fillHeight: true
                         radius: 6
                         readonly property bool active: controlCenterWindow.activeTab === "controls"
-                        color: active ? Theme.accentViolet : (ctrlTabM.containsMouse ? Theme.bgHover : "transparent")
+                        color: active ? controlCenterWindow.ccAccent(Theme.accentViolet) : (ctrlTabM.containsMouse ? controlCenterWindow.ccHover : "transparent")
 
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -189,7 +202,7 @@ PanelWindow {
                             Icon {
                                 name: "sliders"
                                 size: 12
-                                color: parent.parent.active ? Theme.textOnAccent : Theme.textMuted
+                                color: parent.parent.active ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
 
                             Text {
@@ -197,7 +210,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: parent.parent.active
-                                color: parent.parent.active ? Theme.textOnAccent : Theme.textPrimary
+                                color: parent.parent.active ? Theme.textOnAccent : controlCenterWindow.ccText
                             }
                         }
 
@@ -216,7 +229,7 @@ PanelWindow {
                         Layout.fillHeight: true
                         radius: 6
                         readonly property bool active: controlCenterWindow.activeTab === "notifications"
-                        color: active ? Theme.accentViolet : (notifTabM.containsMouse ? Theme.bgHover : "transparent")
+                        color: active ? controlCenterWindow.ccAccent(Theme.accentViolet) : (notifTabM.containsMouse ? controlCenterWindow.ccHover : "transparent")
 
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -227,7 +240,7 @@ PanelWindow {
                             Icon {
                                 name: NotificationService.unreadCount > 0 ? "bell-ring" : "bell"
                                 size: 12
-                                color: parent.parent.active ? Theme.textOnAccent : (NotificationService.unreadCount > 0 ? Theme.accentRose : Theme.textMuted)
+                                color: parent.parent.active ? Theme.textOnAccent : (NotificationService.unreadCount > 0 ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccMuted)
                             }
 
                             Text {
@@ -235,7 +248,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: parent.parent.active
-                                color: parent.parent.active ? Theme.textOnAccent : (NotificationService.unreadCount > 0 ? Theme.accentRose : Theme.textPrimary)
+                                color: parent.parent.active ? Theme.textOnAccent : (NotificationService.unreadCount > 0 ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccText)
                             }
                         }
 
@@ -270,14 +283,14 @@ PanelWindow {
                         Layout.fillWidth: true
                         height: 58
                         radius: 12
-                        color: ShellState.glassEnabled ? "transparent" : (NetworkService.wifiEnabled ? Theme.bgCard : Theme.bgPill)
-                        border.color: ShellState.glassEnabled ? "transparent" : (NetworkService.wifiEnabled ? Theme.accentCyan : Theme.borderDim)
+                        color: ShellState.glassEnabled ? "transparent" : (NetworkService.wifiEnabled ? controlCenterWindow.ccCard : controlCenterWindow.ccPill)
+                        border.color: ShellState.glassEnabled ? "transparent" : (NetworkService.wifiEnabled ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccBorder)
                         border.width: ShellState.glassEnabled ? 0 : 1
 
                         LiquidGlassSurface {
                             radius: 12
                             visible: ShellState.glassEnabled
-                            accentColor: NetworkService.wifiEnabled ? Theme.accentCyan : Theme.textMuted
+                            accentColor: NetworkService.wifiEnabled ? Theme.accentCyan : controlCenterWindow.ccMuted
                             hovered: wifiCardMouse.containsMouse || wifiRadioMouse.containsMouse
                             showShadow: true
                         }
@@ -299,10 +312,10 @@ PanelWindow {
                                     ? "transparent"
                                     : (NetworkService.wifiEnabled
                                         ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22)
-                                        : (wifiRadioMouse.containsMouse ? Theme.bgHover : Theme.bgBase))
+                                        : (wifiRadioMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccBase))
                                 border.color: ShellState.materialEnabled
                                     ? "transparent"
-                                    : (NetworkService.wifiEnabled ? Theme.accentCyan : Theme.borderDim)
+                                    : (NetworkService.wifiEnabled ? Theme.accentCyan : controlCenterWindow.ccBorder)
                                 border.width: ShellState.materialEnabled ? 0 : 1
 
                                 MaterialShape {
@@ -323,8 +336,8 @@ PanelWindow {
                                     name: NetworkService.wifiEnabled ? "wifi" : "wifi-off"
                                     size: 16
                                     color: ShellState.materialEnabled
-                                        ? (NetworkService.wifiEnabled ? Theme.m3OnPrimaryContainer : Theme.textMuted)
-                                        : (NetworkService.wifiEnabled ? Theme.accentCyan : Theme.textMuted)
+                                        ? (NetworkService.wifiEnabled ? Theme.m3OnPrimaryContainer : controlCenterWindow.ccMuted)
+                                        : (NetworkService.wifiEnabled ? Theme.accentCyan : controlCenterWindow.ccMuted)
                                 }
 
                                 MouseArea {
@@ -348,7 +361,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: Theme.textPrimary
+                                        color: controlCenterWindow.ccText
                                     }
                                     Rectangle {
                                         visible: NetworkService.wifiEnabled && NetworkService.activeWifi.freq.length > 0
@@ -363,7 +376,7 @@ PanelWindow {
                                             font.family: Theme.fontMono
                                             font.pixelSize: 8
                                             font.bold: true
-                                            color: Theme.accentCyan
+                                            color: controlCenterWindow.ccAccent(Theme.accentCyan)
                                         }
                                     }
                                 }
@@ -374,7 +387,7 @@ PanelWindow {
                                         : "Disabled"
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
-                                    color: NetworkService.wifiEnabled && NetworkService.activeSsid ? Theme.accentCyan : Theme.textMuted
+                                    color: NetworkService.wifiEnabled && NetworkService.activeSsid ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                                     elide: Text.ElideRight
                                     Layout.maximumWidth: 70
                                 }
@@ -385,13 +398,13 @@ PanelWindow {
                                 width: 22
                                 height: 22
                                 radius: 6
-                                color: wifiCardMouse.containsMouse ? Theme.bgHover : "transparent"
+                                color: wifiCardMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: NetworkService.wifiDrawerOpen ? "chevron-up" : "chevron-down"
                                     size: 12
-                                    color: NetworkService.wifiDrawerOpen ? Theme.accentCyan : Theme.textMuted
+                                    color: NetworkService.wifiDrawerOpen ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                                 }
                             }
                         }
@@ -417,14 +430,14 @@ PanelWindow {
                         Layout.fillWidth: true
                         height: 58
                         radius: 12
-                        color: ShellState.glassEnabled ? "transparent" : (NetworkService.btPowered ? Theme.bgCard : Theme.bgPill)
-                        border.color: ShellState.glassEnabled ? "transparent" : (NetworkService.btPowered ? Theme.accentSky : Theme.borderDim)
+                        color: ShellState.glassEnabled ? "transparent" : (NetworkService.btPowered ? controlCenterWindow.ccCard : controlCenterWindow.ccPill)
+                        border.color: ShellState.glassEnabled ? "transparent" : (NetworkService.btPowered ? controlCenterWindow.ccAccent(Theme.accentSky) : controlCenterWindow.ccBorder)
                         border.width: ShellState.glassEnabled ? 0 : 1
 
                         LiquidGlassSurface {
                             radius: 12
                             visible: ShellState.glassEnabled
-                            accentColor: NetworkService.btPowered ? Theme.accentSky : Theme.textMuted
+                            accentColor: NetworkService.btPowered ? Theme.accentSky : controlCenterWindow.ccMuted
                             hovered: btCardMouse.containsMouse || btRadioMouse.containsMouse
                             showShadow: true
                         }
@@ -446,10 +459,10 @@ PanelWindow {
                                     ? "transparent"
                                     : (NetworkService.btPowered
                                         ? Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.22)
-                                        : (btRadioMouse.containsMouse ? Theme.bgHover : Theme.bgBase))
+                                        : (btRadioMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccBase))
                                 border.color: ShellState.materialEnabled
                                     ? "transparent"
-                                    : (NetworkService.btPowered ? Theme.accentSky : Theme.borderDim)
+                                    : (NetworkService.btPowered ? Theme.accentSky : controlCenterWindow.ccBorder)
                                 border.width: ShellState.materialEnabled ? 0 : 1
 
                                 MaterialShape {
@@ -470,8 +483,8 @@ PanelWindow {
                                     name: NetworkService.btPowered ? "bluetooth" : "bluetooth-off"
                                     size: 16
                                     color: ShellState.materialEnabled
-                                        ? (NetworkService.btPowered ? Theme.m3OnSecondaryContainer : Theme.textMuted)
-                                        : (NetworkService.btPowered ? Theme.accentSky : Theme.textMuted)
+                                        ? (NetworkService.btPowered ? Theme.m3OnSecondaryContainer : controlCenterWindow.ccMuted)
+                                        : (NetworkService.btPowered ? Theme.accentSky : controlCenterWindow.ccMuted)
                                 }
 
                                 MouseArea {
@@ -495,7 +508,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: Theme.textPrimary
+                                        color: controlCenterWindow.ccText
                                     }
                                     Rectangle {
                                         visible: NetworkService.btPowered && NetworkService.connectedBtCount > 0
@@ -510,7 +523,7 @@ PanelWindow {
                                             font.family: Theme.fontMono
                                             font.pixelSize: 8
                                             font.bold: true
-                                            color: Theme.accentEmerald
+                                            color: controlCenterWindow.ccAccent(Theme.accentEmerald)
                                         }
                                     }
                                 }
@@ -523,7 +536,7 @@ PanelWindow {
                                         : "Disabled"
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
-                                    color: NetworkService.btPowered && NetworkService.connectedBtCount > 0 ? Theme.accentEmerald : Theme.textMuted
+                                    color: NetworkService.btPowered && NetworkService.connectedBtCount > 0 ? controlCenterWindow.ccAccent(Theme.accentEmerald) : controlCenterWindow.ccMuted
                                     elide: Text.ElideRight
                                     Layout.maximumWidth: 70
                                 }
@@ -534,13 +547,13 @@ PanelWindow {
                                 width: 22
                                 height: 22
                                 radius: 6
-                                color: btCardMouse.containsMouse ? Theme.bgHover : "transparent"
+                                color: btCardMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: NetworkService.btDrawerOpen ? "chevron-up" : "chevron-down"
                                     size: 12
-                                    color: NetworkService.btDrawerOpen ? Theme.accentSky : Theme.textMuted
+                                    color: NetworkService.btDrawerOpen ? controlCenterWindow.ccAccent(Theme.accentSky) : controlCenterWindow.ccMuted
                                 }
                             }
                         }
@@ -569,7 +582,7 @@ PanelWindow {
                     visible: NetworkService.wifiDrawerOpen
                     implicitHeight: wifiDrawerCol.implicitHeight + 20
                     radius: 12
-                    color: ShellState.glassEnabled ? "transparent" : Theme.bgCard
+                    color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccCard
                     border.color: ShellState.glassEnabled ? "transparent" : Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.35)
                     border.width: 1
                     clip: true
@@ -593,7 +606,7 @@ PanelWindow {
                             visible: NetworkService.activeSsid.length > 0
                             height: 64
                             radius: 8
-                            color: Theme.bgBase
+                            color: controlCenterWindow.ccBase
                             border.color: Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.4)
                             border.width: 1
 
@@ -610,7 +623,7 @@ PanelWindow {
                                         width: 8
                                         height: 8
                                         radius: 4
-                                        color: Theme.accentEmerald
+                                        color: controlCenterWindow.ccAccent(Theme.accentEmerald)
                                     }
 
                                     Text {
@@ -618,7 +631,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: Theme.textPrimary
+                                        color: controlCenterWindow.ccText
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
@@ -636,7 +649,7 @@ PanelWindow {
                                             font.family: Theme.fontMono
                                             font.pixelSize: 9
                                             font.bold: true
-                                            color: Theme.accentCyan
+                                            color: controlCenterWindow.ccAccent(Theme.accentCyan)
                                         }
                                     }
 
@@ -645,7 +658,7 @@ PanelWindow {
                                         text: NetworkService.activeWifi.signal + "%"
                                         font.family: Theme.fontMono
                                         font.pixelSize: 9
-                                        color: Theme.accentEmerald
+                                        color: controlCenterWindow.ccAccent(Theme.accentEmerald)
                                     }
                                 }
 
@@ -657,14 +670,14 @@ PanelWindow {
                                         text: NetworkService.activeWifi.ip ? ("IP: " + NetworkService.activeWifi.ip) : "Connected"
                                         font.family: Theme.fontMono
                                         font.pixelSize: 9
-                                        color: Theme.textMuted
+                                        color: controlCenterWindow.ccMuted
                                     }
 
                                     Text {
                                         text: NetworkService.activeWifi.rate ? ("• " + NetworkService.activeWifi.rate) : ""
                                         font.family: Theme.fontMono
                                         font.pixelSize: 9
-                                        color: Theme.textMuted
+                                        color: controlCenterWindow.ccMuted
                                         visible: NetworkService.activeWifi.rate.length > 0
                                     }
 
@@ -675,8 +688,8 @@ PanelWindow {
                                         height: 20
                                         implicitWidth: disTxt.implicitWidth + 10
                                         radius: 5
-                                        color: disM.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.25) : Theme.bgPill
-                                        border.color: disM.containsMouse ? Theme.accentRose : Theme.borderDim
+                                        color: disM.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.25) : controlCenterWindow.ccPill
+                                        border.color: disM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccBorder
                                         border.width: 1
 
                                         Text {
@@ -686,7 +699,7 @@ PanelWindow {
                                             font.family: Theme.fontMono
                                             font.pixelSize: 8
                                             font.bold: true
-                                            color: disM.containsMouse ? Theme.accentRose : Theme.textSecondary
+                                            color: disM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccSubText
                                         }
 
                                         MouseArea {
@@ -711,7 +724,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: Theme.textSecondary
+                                color: controlCenterWindow.ccSubText
                                 Layout.fillWidth: true
                             }
 
@@ -720,8 +733,8 @@ PanelWindow {
                                 height: 22
                                 implicitWidth: scanRow.implicitWidth + 10
                                 radius: 5
-                                color: rescanM.containsMouse ? Theme.bgHover : Theme.bgPill
-                                border.color: Theme.borderDim
+                                color: rescanM.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                                border.color: controlCenterWindow.ccBorder
                                 border.width: 1
 
                                 RowLayout {
@@ -732,7 +745,7 @@ PanelWindow {
                                     Icon {
                                         name: "refresh-cw"
                                         size: 10
-                                        color: NetworkService.refreshing ? Theme.accentCyan : Theme.textMuted
+                                        color: NetworkService.refreshing ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                                         rotation: NetworkService.refreshing ? 180 : 0
                                         Behavior on rotation { NumberAnimation { duration: 500 } }
                                     }
@@ -741,7 +754,7 @@ PanelWindow {
                                         text: NetworkService.refreshing ? "Scanning..." : "Rescan"
                                         font.family: Theme.fontMono
                                         font.pixelSize: 8
-                                        color: Theme.accentCyan
+                                        color: controlCenterWindow.ccAccent(Theme.accentCyan)
                                     }
                                 }
 
@@ -767,7 +780,7 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     height: 32
                                     radius: 6
-                                    color: netM.containsMouse ? Theme.bgHover : (modelData.inUse ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.12) : "transparent")
+                                    color: netM.containsMouse ? controlCenterWindow.ccHover : (modelData.inUse ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.12) : "transparent")
                                     border.color: modelData.inUse ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.3) : "transparent"
                                     border.width: 1
 
@@ -780,7 +793,7 @@ PanelWindow {
                                         Icon {
                                             name: "wifi"
                                             size: 13
-                                            color: modelData.inUse ? Theme.accentCyan : (modelData.signal > 60 ? Theme.textPrimary : Theme.textMuted)
+                                            color: modelData.inUse ? controlCenterWindow.ccAccent(Theme.accentCyan) : (modelData.signal > 60 ? controlCenterWindow.ccText : controlCenterWindow.ccMuted)
                                         }
 
                                         Text {
@@ -788,7 +801,7 @@ PanelWindow {
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 10
                                             font.bold: modelData.inUse
-                                            color: modelData.inUse ? Theme.accentCyan : Theme.textPrimary
+                                            color: modelData.inUse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccText
                                             elide: Text.ElideRight
                                             Layout.fillWidth: true
                                         }
@@ -797,7 +810,7 @@ PanelWindow {
                                         Icon {
                                             name: modelData.security === "Open" ? "unlock" : "lock"
                                             size: 10
-                                            color: Theme.textMuted
+                                            color: controlCenterWindow.ccMuted
                                         }
 
                                         // Signal %
@@ -805,7 +818,7 @@ PanelWindow {
                                             text: modelData.signal + "%"
                                             font.family: Theme.fontMono
                                             font.pixelSize: 8
-                                            color: Theme.textMuted
+                                            color: controlCenterWindow.ccMuted
                                         }
 
                                         // Connect / Connected Badge
@@ -815,7 +828,7 @@ PanelWindow {
                                             radius: 4
                                             color: modelData.inUse
                                                 ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2)
-                                                : (netM.containsMouse ? Theme.accentCyan : Theme.bgBase)
+                                                : (netM.containsMouse ? Theme.accentCyan : controlCenterWindow.ccBase)
 
                                             Text {
                                                 id: connBadgeTxt
@@ -824,7 +837,7 @@ PanelWindow {
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 8
                                                 font.bold: true
-                                                color: modelData.inUse ? Theme.accentEmerald : (netM.containsMouse ? Theme.textOnAccent : Theme.textSecondary)
+                                                color: modelData.inUse ? controlCenterWindow.ccAccent(Theme.accentEmerald) : (netM.containsMouse ? Theme.textOnAccent : controlCenterWindow.ccSubText)
                                             }
                                         }
                                     }
@@ -853,7 +866,7 @@ PanelWindow {
                     visible: NetworkService.btDrawerOpen
                     implicitHeight: btDrawerCol.implicitHeight + 20
                     radius: 12
-                    color: ShellState.glassEnabled ? "transparent" : Theme.bgCard
+                    color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccCard
                     border.color: ShellState.glassEnabled ? "transparent" : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.35)
                     border.width: 1
                     clip: true
@@ -879,7 +892,7 @@ PanelWindow {
                             Icon {
                                 name: "bluetooth"
                                 size: 12
-                                color: Theme.accentSky
+                                color: controlCenterWindow.ccAccent(Theme.accentSky)
                             }
 
                             Text {
@@ -887,7 +900,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: Theme.accentSky
+                                color: controlCenterWindow.ccAccent(Theme.accentSky)
                                 Layout.fillWidth: true
                             }
 
@@ -896,7 +909,7 @@ PanelWindow {
                                 text: NetworkService.connectedBtCount + " Connected / " + NetworkService.btDevices.length + " Paired"
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
                         }
 
@@ -911,7 +924,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
                                 font.bold: true
-                                color: Theme.accentEmerald
+                                color: controlCenterWindow.ccAccent(Theme.accentEmerald)
                             }
 
                             Repeater {
@@ -921,7 +934,7 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     height: 38
                                     radius: 7
-                                    color: Theme.bgBase
+                                    color: controlCenterWindow.ccBase
                                     border.color: Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.35)
                                     border.width: 1
 
@@ -934,7 +947,7 @@ PanelWindow {
                                         Icon {
                                             name: modelData.icon || "bluetooth"
                                             size: 15
-                                            color: Theme.accentEmerald
+                                            color: controlCenterWindow.ccAccent(Theme.accentEmerald)
                                         }
 
                                         ColumnLayout {
@@ -946,7 +959,7 @@ PanelWindow {
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 10
                                                 font.bold: true
-                                                color: Theme.textPrimary
+                                                color: controlCenterWindow.ccText
                                                 elide: Text.ElideRight
                                                 Layout.fillWidth: true
                                             }
@@ -955,7 +968,7 @@ PanelWindow {
                                                 text: modelData.mac
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 8
-                                                color: Theme.textMuted
+                                                color: controlCenterWindow.ccMuted
                                             }
                                         }
 
@@ -968,7 +981,7 @@ PanelWindow {
                                             color: modelData.battery > 30
                                                 ? Qt.rgba(Theme.accentEmerald.r, Theme.accentEmerald.g, Theme.accentEmerald.b, 0.2)
                                                 : Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.25)
-                                            border.color: modelData.battery > 30 ? Theme.accentEmerald : Theme.accentAmber
+                                            border.color: modelData.battery > 30 ? controlCenterWindow.ccAccent(Theme.accentEmerald) : Theme.accentAmber
                                             border.width: 1
 
                                             RowLayout {
@@ -977,7 +990,7 @@ PanelWindow {
                                                 Icon {
                                                     name: modelData.battery > 20 ? "battery" : "battery-warning"
                                                     size: 9
-                                                    color: modelData.battery > 30 ? Theme.accentEmerald : Theme.accentAmber
+                                                    color: modelData.battery > 30 ? controlCenterWindow.ccAccent(Theme.accentEmerald) : Theme.accentAmber
                                                 }
                                                 Text {
                                                     id: batTxt
@@ -985,7 +998,7 @@ PanelWindow {
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 8
                                                     font.bold: true
-                                                    color: modelData.battery > 30 ? Theme.accentEmerald : Theme.accentAmber
+                                                    color: modelData.battery > 30 ? controlCenterWindow.ccAccent(Theme.accentEmerald) : Theme.accentAmber
                                                 }
                                             }
                                         }
@@ -995,8 +1008,8 @@ PanelWindow {
                                             height: 20
                                             implicitWidth: btDisTxt.implicitWidth + 8
                                             radius: 4
-                                            color: btDisM.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.25) : Theme.bgPill
-                                            border.color: btDisM.containsMouse ? Theme.accentRose : Theme.borderDim
+                                            color: btDisM.containsMouse ? Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.25) : controlCenterWindow.ccPill
+                                            border.color: btDisM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccBorder
                                             border.width: 1
 
                                             Text {
@@ -1006,7 +1019,7 @@ PanelWindow {
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 8
                                                 font.bold: true
-                                                color: btDisM.containsMouse ? Theme.accentRose : Theme.textSecondary
+                                                color: btDisM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccSubText
                                             }
 
                                             MouseArea {
@@ -1032,7 +1045,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
                                 font.bold: true
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
 
                             Repeater {
@@ -1042,8 +1055,8 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     height: 32
                                     radius: 6
-                                    color: btItemM.containsMouse ? Theme.bgHover : Theme.bgBase
-                                    border.color: Theme.borderDim
+                                    color: btItemM.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccBase
+                                    border.color: controlCenterWindow.ccBorder
                                     border.width: 1
 
                                     RowLayout {
@@ -1055,14 +1068,14 @@ PanelWindow {
                                         Icon {
                                             name: modelData.icon || "bluetooth"
                                             size: 13
-                                            color: Theme.textMuted
+                                            color: controlCenterWindow.ccMuted
                                         }
 
                                         Text {
                                             text: modelData.name
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 10
-                                            color: Theme.textPrimary
+                                            color: controlCenterWindow.ccText
                                             elide: Text.ElideRight
                                             Layout.fillWidth: true
                                         }
@@ -1072,7 +1085,7 @@ PanelWindow {
                                             height: 18
                                             implicitWidth: btConnTxt.implicitWidth + 8
                                             radius: 4
-                                            color: btItemM.containsMouse ? Theme.accentSky : Theme.bgPill
+                                            color: btItemM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentSky) : controlCenterWindow.ccPill
 
                                             Text {
                                                 id: btConnTxt
@@ -1081,7 +1094,7 @@ PanelWindow {
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 8
                                                 font.bold: true
-                                                color: btItemM.containsMouse ? Theme.textOnAccent : Theme.accentSky
+                                                color: btItemM.containsMouse ? Theme.textOnAccent : controlCenterWindow.ccAccent(Theme.accentSky)
                                             }
                                         }
                                     }
@@ -1104,7 +1117,7 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
                             font.italic: true
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                         }
                     }
                 }
@@ -1120,8 +1133,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 54
                     radius: 12
-                    color: ShellState.glassEnabled ? "transparent" : (glassMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                    border.color: ShellState.glassEnabled ? "transparent" : (ShellState.plasticMode ? Theme.accentCyan : Theme.borderDim)
+                    color: ShellState.glassEnabled ? "transparent" : (glassMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill)
+                    border.color: ShellState.glassEnabled ? "transparent" : (ShellState.plasticMode ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccBorder)
                     border.width: ShellState.glassEnabled ? 0 : 1
 
                     readonly property string currentMaterialKey: !ShellState.plasticMode ? "flat" : ShellState.glassStyle
@@ -1148,15 +1161,15 @@ PanelWindow {
                             radius: 9
                             color: ShellState.plasticMode
                                 ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.20)
-                                : Theme.bgBase
-                            border.color: ShellState.plasticMode ? Theme.accentCyan : Theme.borderDim
+                                : controlCenterWindow.ccBase
+                            border.color: ShellState.plasticMode ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccBorder
                             border.width: 1
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "sparkles"
                                 size: 16
-                                color: ShellState.plasticMode ? Theme.accentCyan : Theme.textMuted
+                                color: ShellState.plasticMode ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                             }
                         }
 
@@ -1172,7 +1185,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: true
-                                color: ShellState.plasticMode ? Theme.accentCyan : Theme.textPrimary
+                                color: ShellState.plasticMode ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccText
                             }
                             Text {
                                 text: glassTile.currentMaterialKey === "flat"
@@ -1182,7 +1195,7 @@ PanelWindow {
                                         : (glassTile.currentMaterialKey === "material" ? "Material You Tonal" : "Glossy Plastic Mode"))
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                                 elide: Text.ElideRight
                             }
                         }
@@ -1190,7 +1203,7 @@ PanelWindow {
                         Icon {
                             name: "chevron-down"
                             size: 12
-                            color: Theme.textSecondary
+                            color: controlCenterWindow.ccSubText
                             rotation: glassMaterialPopup.visible ? 180 : 0
                             Behavior on rotation { NumberAnimation { duration: 150 } }
                         }
@@ -1242,7 +1255,7 @@ PanelWindow {
                                     radius: 8
                                     color: isSelected
                                         ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.16)
-                                        : (optMouse.containsMouse ? Theme.bgHover : "transparent")
+                                        : (optMouse.containsMouse ? controlCenterWindow.ccHover : "transparent")
                                     border.color: isSelected ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.45) : "transparent"
                                     border.width: 1
 
@@ -1260,13 +1273,13 @@ PanelWindow {
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 11
                                                 font.bold: isSelected
-                                                color: isSelected ? Theme.accentCyan : Theme.textPrimary
+                                                color: isSelected ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccText
                                             }
                                             Text {
                                                 text: modelData.sub
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 9
-                                                color: Theme.textMuted
+                                                color: controlCenterWindow.ccMuted
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -1277,7 +1290,7 @@ PanelWindow {
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 12
                                             font.bold: true
-                                            color: Theme.accentCyan
+                                            color: controlCenterWindow.ccAccent(Theme.accentCyan)
                                         }
                                     }
 
@@ -1313,14 +1326,14 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 54
                     radius: 12
-                    color: ShellState.glassEnabled ? "transparent" : (ShellState.liteMode ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.22) : (liteMouse.containsMouse ? Theme.bgHover : Theme.bgPill))
-                    border.color: ShellState.glassEnabled ? "transparent" : (ShellState.liteMode ? Theme.accentAmber : Theme.borderDim)
+                    color: ShellState.glassEnabled ? "transparent" : (ShellState.liteMode ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.22) : (liteMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill))
+                    border.color: ShellState.glassEnabled ? "transparent" : (ShellState.liteMode ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccBorder)
                     border.width: ShellState.glassEnabled ? 0 : 1
 
                     LiquidGlassSurface {
                         radius: 12
                         visible: ShellState.glassEnabled
-                        accentColor: ShellState.liteMode ? Theme.accentAmber : Theme.textMuted
+                        accentColor: ShellState.liteMode ? Theme.accentAmber : controlCenterWindow.ccMuted
                         hovered: liteMouse.containsMouse
                         showShadow: true
                     }
@@ -1333,7 +1346,7 @@ PanelWindow {
                         Icon {
                             name: ShellState.liteMode ? "zap" : "sparkles"
                             size: 18
-                            color: ShellState.liteMode ? Theme.accentAmber : Theme.textPrimary
+                            color: ShellState.liteMode ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccText
                         }
 
                         ColumnLayout {
@@ -1344,13 +1357,13 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
                                 font.bold: true
-                                color: ShellState.liteMode ? Theme.accentAmber : Theme.textPrimary
+                                color: ShellState.liteMode ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccText
                             }
                             Text {
                                 text: ShellState.liteMode ? "Max GPU FPS" : "Standard Visuals"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
                         }
                     }
@@ -1369,15 +1382,15 @@ PanelWindow {
             Rectangle {
                 Layout.fillWidth: true
                 radius: 12
-                color: ShellState.glassEnabled ? "transparent" : Theme.bgCard
-                border.color: ShellState.glassEnabled ? "transparent" : (RemoteService.isOnline ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.4) : Theme.borderDim)
+                color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccCard
+                border.color: ShellState.glassEnabled ? "transparent" : (RemoteService.isOnline ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.4) : controlCenterWindow.ccBorder)
                 border.width: ShellState.glassEnabled ? 0 : 1
                 implicitHeight: remoteCol.implicitHeight + 20
 
                 LiquidGlassSurface {
                     radius: 12
                     visible: ShellState.glassEnabled
-                    accentColor: RemoteService.isOnline ? Theme.accentCyan : Theme.textMuted
+                    accentColor: RemoteService.isOnline ? Theme.accentCyan : controlCenterWindow.ccMuted
                     showShadow: true
                 }
 
@@ -1395,7 +1408,7 @@ PanelWindow {
                         Icon {
                             name: "smartphone"
                             size: 14
-                            color: RemoteService.isOnline ? Theme.accentCyan : Theme.textMuted
+                            color: RemoteService.isOnline ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                         }
 
                         Text {
@@ -1403,7 +1416,7 @@ PanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                         }
 
                         Item { Layout.fillWidth: true }
@@ -1444,15 +1457,15 @@ PanelWindow {
                             width: 22
                             height: 22
                             radius: 11
-                            color: rRstMouse.containsMouse ? Theme.bgHover : "transparent"
-                            border.color: Theme.borderDim
+                            color: rRstMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
+                            border.color: controlCenterWindow.ccBorder
                             border.width: 1
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "refresh-cw"
                                 size: 11
-                                color: rRstMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                                color: rRstMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                             }
 
                             MouseArea {
@@ -1477,7 +1490,7 @@ PanelWindow {
                             radius: 8
                             color: "#FFFFFF"
                             clip: true
-                            border.color: Theme.borderDim
+                            border.color: controlCenterWindow.ccBorder
                             border.width: 1
 
                             Image {
@@ -1507,7 +1520,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 11
                                 font.bold: true
-                                color: Theme.accentCyan
+                                color: controlCenterWindow.ccAccent(Theme.accentCyan)
                                 elide: Text.ElideRight
                                 Layout.maximumWidth: 240
                             }
@@ -1516,7 +1529,7 @@ PanelWindow {
                                 text: "LAN: " + RemoteService.ip + ":" + RemoteService.port + " • SSL Universal"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
 
                             RowLayout {
@@ -1528,8 +1541,8 @@ PanelWindow {
                                     height: 22
                                     implicitWidth: copyRow.implicitWidth + 12
                                     radius: 6
-                                    color: copyMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                                    border.color: Theme.borderDim
+                                    color: copyMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                                    border.color: controlCenterWindow.ccBorder
                                     border.width: 1
 
                                     RowLayout {
@@ -1539,13 +1552,13 @@ PanelWindow {
                                         Icon {
                                             name: "copy"
                                             size: 10
-                                            color: Theme.textPrimary
+                                            color: controlCenterWindow.ccText
                                         }
                                         Text {
                                             text: copyFeedback.running ? "Copied!" : "Copy URL"
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 9
-                                            color: copyFeedback.running ? Theme.accentCyan : Theme.textPrimary
+                                            color: copyFeedback.running ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccText
                                         }
                                     }
 
@@ -1572,8 +1585,8 @@ PanelWindow {
                                     height: 22
                                     implicitWidth: tglRow.implicitWidth + 12
                                     radius: 6
-                                    color: tglMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                                    border.color: Theme.borderDim
+                                    color: tglMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                                    border.color: controlCenterWindow.ccBorder
                                     border.width: 1
 
                                     RowLayout {
@@ -1583,13 +1596,13 @@ PanelWindow {
                                         Icon {
                                             name: RemoteService.isOnline ? "power" : "play"
                                             size: 10
-                                            color: RemoteService.isOnline ? Theme.accentRose : Theme.accentEmerald
+                                            color: RemoteService.isOnline ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentEmerald
                                         }
                                         Text {
                                             text: RemoteService.isOnline ? "Stop" : "Start"
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 9
-                                            color: RemoteService.isOnline ? Theme.accentRose : Theme.accentEmerald
+                                            color: RemoteService.isOnline ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentEmerald
                                         }
                                     }
 
@@ -1617,8 +1630,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 52
                     radius: 12
-                    color: ShellState.glassEnabled ? "transparent" : Theme.bgCard
-                    border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
+                    color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccCard
+                    border.color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccBorder
                     border.width: ShellState.glassEnabled ? 0 : 1
 
                     LiquidGlassSurface {
@@ -1650,8 +1663,8 @@ PanelWindow {
                                 anchors.fill: parent
                                 radius: 16
                                 visible: !ShellState.glassEnabled
-                                color: ccVolIcoMouse.containsMouse ? Theme.bgHover : "transparent"
-                                border.color: Theme.borderDim
+                                color: ccVolIcoMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
+                                border.color: controlCenterWindow.ccBorder
                                 border.width: 1
                             }
 
@@ -1659,7 +1672,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 name: AudioService.muted ? "volume-x" : (AudioService.volume > 0.5 ? "volume-2" : "volume-1")
                                 size: 16
-                                color: AudioService.muted ? Theme.accentRose : Theme.accentCyan
+                                color: AudioService.muted ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentCyan
                             }
 
                             MouseArea {
@@ -1683,7 +1696,7 @@ PanelWindow {
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 11
                                     font.bold: true
-                                    color: Theme.textPrimary
+                                    color: controlCenterWindow.ccText
                                 }
                                 Item { Layout.fillWidth: true }
                                 Text {
@@ -1691,7 +1704,7 @@ PanelWindow {
                                     font.family: Theme.fontMono
                                     font.pixelSize: 11
                                     font.bold: true
-                                    color: AudioService.muted ? Theme.accentRose : Theme.accentCyan
+                                    color: AudioService.muted ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentCyan
                                 }
                             }
 
@@ -1701,7 +1714,7 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 height: 8
                                 radius: 4
-                                color: ShellState.plasticMode ? Qt.rgba(0.04, 0.07, 0.12, 0.75) : Theme.bgPill
+                                color: ShellState.plasticMode ? Qt.rgba(0.04, 0.07, 0.12, 0.75) : controlCenterWindow.ccPill
                                 border.color: ShellState.plasticMode ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
                                 border.width: ShellState.plasticMode ? 1 : 0
                                 clip: true
@@ -1712,13 +1725,13 @@ PanelWindow {
                                     anchors.bottom: parent.bottom
                                     width: AudioService.muted ? 0 : Math.max(height, Math.round(parent.width * Math.min(1.0, AudioService.volume)))
                                     radius: 4
-                                    color: AudioService.muted ? Theme.accentRose : Theme.accentCyan
+                                    color: AudioService.muted ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentCyan
 
                                     gradient: Gradient {
                                         orientation: Gradient.Vertical
-                                        GradientStop { position: 0.0; color: Qt.lighter(AudioService.muted ? Theme.accentRose : Theme.accentCyan, 1.35) }
-                                        GradientStop { position: 0.45; color: AudioService.muted ? Theme.accentRose : Theme.accentCyan }
-                                        GradientStop { position: 1.0; color: Qt.darker(AudioService.muted ? Theme.accentRose : Theme.accentCyan, 1.25) }
+                                        GradientStop { position: 0.0; color: Qt.lighter(AudioService.muted ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentCyan, 1.35) }
+                                        GradientStop { position: 0.45; color: AudioService.muted ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentCyan }
+                                        GradientStop { position: 1.0; color: Qt.darker(AudioService.muted ? controlCenterWindow.ccAccent(Theme.accentRose) : Theme.accentCyan, 1.25) }
                                     }
 
                                     Rectangle {
@@ -1762,8 +1775,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 52
                     radius: 12
-                    color: ShellState.glassEnabled ? "transparent" : Theme.bgCard
-                    border.color: ShellState.glassEnabled ? "transparent" : Theme.borderDim
+                    color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccCard
+                    border.color: ShellState.glassEnabled ? "transparent" : controlCenterWindow.ccBorder
                     border.width: ShellState.glassEnabled ? 0 : 1
 
                     LiquidGlassSurface {
@@ -1795,8 +1808,8 @@ PanelWindow {
                                 anchors.fill: parent
                                 radius: 16
                                 visible: !ShellState.glassEnabled
-                                color: ccBriIcoMouse.containsMouse ? Theme.bgHover : "transparent"
-                                border.color: Theme.borderDim
+                                color: ccBriIcoMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
+                                border.color: controlCenterWindow.ccBorder
                                 border.width: 1
                             }
 
@@ -1804,7 +1817,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 name: "sun"
                                 size: 16
-                                color: Theme.accentAmber
+                                color: controlCenterWindow.ccAccent(Theme.accentAmber)
                             }
 
                             MouseArea {
@@ -1828,7 +1841,7 @@ PanelWindow {
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 11
                                     font.bold: true
-                                    color: Theme.textPrimary
+                                    color: controlCenterWindow.ccText
                                 }
                                 Item { Layout.fillWidth: true }
                                 Text {
@@ -1836,7 +1849,7 @@ PanelWindow {
                                     font.family: Theme.fontMono
                                     font.pixelSize: 11
                                     font.bold: true
-                                    color: Theme.accentAmber
+                                    color: controlCenterWindow.ccAccent(Theme.accentAmber)
                                 }
                             }
 
@@ -1846,7 +1859,7 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 height: 8
                                 radius: 4
-                                color: ShellState.plasticMode ? Qt.rgba(0.04, 0.07, 0.12, 0.75) : Theme.bgPill
+                                color: ShellState.plasticMode ? Qt.rgba(0.04, 0.07, 0.12, 0.75) : controlCenterWindow.ccPill
                                 border.color: ShellState.plasticMode ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
                                 border.width: ShellState.plasticMode ? 1 : 0
                                 clip: true
@@ -1857,13 +1870,13 @@ PanelWindow {
                                     anchors.bottom: parent.bottom
                                     width: Math.max(height, Math.round(parent.width * (BrightnessService.percent / 100.0)))
                                     radius: 4
-                                    color: Theme.accentAmber
+                                    color: controlCenterWindow.ccAccent(Theme.accentAmber)
 
                                     gradient: Gradient {
                                         orientation: Gradient.Vertical
-                                        GradientStop { position: 0.0; color: Qt.lighter(Theme.accentAmber, 1.35) }
-                                        GradientStop { position: 0.45; color: Theme.accentAmber }
-                                        GradientStop { position: 1.0; color: Qt.darker(Theme.accentAmber, 1.25) }
+                                        GradientStop { position: 0.0; color: Qt.lighter(controlCenterWindow.ccAccent(Theme.accentAmber), 1.35) }
+                                        GradientStop { position: 0.45; color: controlCenterWindow.ccAccent(Theme.accentAmber) }
+                                        GradientStop { position: 1.0; color: Qt.darker(controlCenterWindow.ccAccent(Theme.accentAmber), 1.25) }
                                     }
 
                                     Rectangle {
@@ -1908,8 +1921,8 @@ PanelWindow {
                 Layout.fillWidth: true
                 implicitHeight: mediaRow.implicitHeight + 24
                 radius: 14
-                color: Theme.bgCard
-                border.color: MediaService.isPlaying ? Theme.accentViolet : Theme.borderDim
+                color: controlCenterWindow.ccCard
+                border.color: MediaService.isPlaying ? controlCenterWindow.ccAccent(Theme.accentViolet) : controlCenterWindow.ccBorder
                 border.width: 1
                 visible: MediaService.hasMedia
 
@@ -1926,7 +1939,7 @@ PanelWindow {
                         radius: 10
                         color: Theme.bgSurface
                         clip: true
-                        border.color: Theme.borderDim
+                        border.color: controlCenterWindow.ccBorder
                         border.width: 1
 
                         Image {
@@ -1940,7 +1953,7 @@ PanelWindow {
                             anchors.centerIn: parent
                             name: "music"
                             size: 28
-                            color: Theme.accentViolet
+                            color: controlCenterWindow.ccAccent(Theme.accentViolet)
                             visible: MediaService.trackArtUrl.length === 0
                         }
                     }
@@ -1956,7 +1969,7 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: controlCenterWindow.ccText
                             elide: Text.ElideRight
                         }
 
@@ -1965,7 +1978,7 @@ PanelWindow {
                             text: MediaService.trackArtist || "Unknown Artist"
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                             elide: Text.ElideRight
                         }
 
@@ -1978,7 +1991,7 @@ PanelWindow {
                                 text: MediaService.positionStr
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
 
                             Rectangle {
@@ -1991,7 +2004,7 @@ PanelWindow {
                                     width: parent.width * MediaService.progress
                                     height: parent.height
                                     radius: 2
-                                    color: Theme.accentViolet
+                                    color: controlCenterWindow.ccAccent(Theme.accentViolet)
                                 }
 
                                 MouseArea {
@@ -2007,7 +2020,7 @@ PanelWindow {
                                 text: MediaService.lengthStr
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
                         }
 
@@ -2020,13 +2033,13 @@ PanelWindow {
                                 width: 28
                                 height: 28
                                 radius: 14
-                                color: prevMediaM.containsMouse ? Theme.bgHover : "transparent"
+                                color: prevMediaM.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: "skip-back"
                                     size: 14
-                                    color: prevMediaM.containsMouse ? Theme.accentCyan : Theme.textMuted
+                                    color: prevMediaM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                                 }
 
                                 MouseArea {
@@ -2070,7 +2083,7 @@ PanelWindow {
                                     name: MediaService.isPlaying ? "pause" : "play"
                                     size: 14
                                     color: ShellState.materialEnabled
-                                        ? (MediaService.isPlaying ? Theme.m3OnPrimaryContainer : Theme.textPrimary)
+                                        ? (MediaService.isPlaying ? Theme.m3OnPrimaryContainer : controlCenterWindow.ccText)
                                         : Theme.textOnAccent
                                 }
 
@@ -2087,13 +2100,13 @@ PanelWindow {
                                 width: 28
                                 height: 28
                                 radius: 14
-                                color: nextMediaM.containsMouse ? Theme.bgHover : "transparent"
+                                color: nextMediaM.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                                 Icon {
                                     anchors.centerIn: parent
                                     name: "skip-forward"
                                     size: 14
-                                    color: nextMediaM.containsMouse ? Theme.accentCyan : Theme.textMuted
+                                    color: nextMediaM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                                 }
 
                                 MouseArea {
@@ -2113,8 +2126,8 @@ PanelWindow {
             Rectangle {
                 Layout.fillWidth: true
                 radius: 12
-                color: Theme.bgCard
-                border.color: Theme.borderDim
+                color: controlCenterWindow.ccCard
+                border.color: controlCenterWindow.ccBorder
                 border.width: 1
                 visible: TunedService.available
                 implicitHeight: tunedCol.implicitHeight + 20
@@ -2135,7 +2148,7 @@ PanelWindow {
                         Icon {
                             name: "gauge"
                             size: 12
-                            color: TunedService.activeMeta.color || Theme.accentAmber
+                            color: TunedService.activeMeta.color || controlCenterWindow.ccAccent(Theme.accentAmber)
                         }
 
                         Text {
@@ -2143,7 +2156,7 @@ PanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                         }
 
                         Item { Layout.fillWidth: true }
@@ -2153,8 +2166,8 @@ PanelWindow {
                             height: 20
                             implicitWidth: badgeRow.implicitWidth + 12
                             radius: 10
-                            color: Qt.alpha(TunedService.activeMeta.color || Theme.accentAmber, 0.15)
-                            border.color: TunedService.activeMeta.color || Theme.accentAmber
+                            color: Qt.alpha(TunedService.activeMeta.color || controlCenterWindow.ccAccent(Theme.accentAmber), 0.15)
+                            border.color: TunedService.activeMeta.color || controlCenterWindow.ccAccent(Theme.accentAmber)
                             border.width: 1
 
                             RowLayout {
@@ -2165,7 +2178,7 @@ PanelWindow {
                                 Icon {
                                     name: TunedService.activeMeta.icon || "zap"
                                     size: 11
-                                    color: TunedService.activeMeta.color || Theme.accentAmber
+                                    color: TunedService.activeMeta.color || controlCenterWindow.ccAccent(Theme.accentAmber)
                                 }
 
                                 Text {
@@ -2173,7 +2186,7 @@ PanelWindow {
                                     font.family: Theme.fontMono
                                     font.pixelSize: 9
                                     font.bold: true
-                                    color: TunedService.activeMeta.color || Theme.accentAmber
+                                    color: TunedService.activeMeta.color || controlCenterWindow.ccAccent(Theme.accentAmber)
                                 }
                             }
                         }
@@ -2183,13 +2196,13 @@ PanelWindow {
                             width: 20
                             height: 20
                             radius: 10
-                            color: moreMouse.containsMouse ? Theme.bgHover : "transparent"
+                            color: moreMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: tunedCol.parent.showAllProfiles ? "chevron-up" : "chevron-down"
                                 size: 12
-                                color: moreMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                                color: moreMouse.containsMouse ? controlCenterWindow.ccText : controlCenterWindow.ccMuted
                             }
 
                             MouseArea {
@@ -2221,8 +2234,8 @@ PanelWindow {
                                 height: 50
                                 radius: 8
                                 readonly property bool isActive: TunedService.activeProfile === modelData.id
-                                color: isActive ? Qt.alpha(modelData.color, 0.18) : (tileMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                border.color: isActive ? modelData.color : (tileMouse.containsMouse ? Theme.borderGlow : Theme.borderDim)
+                                color: isActive ? Qt.alpha(modelData.color, 0.18) : (tileMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill)
+                                border.color: isActive ? modelData.color : (tileMouse.containsMouse ? Theme.borderGlow : controlCenterWindow.ccBorder)
                                 border.width: isActive ? 1.5 : 1
 
                                 Behavior on color { ColorAnimation { duration: 150 } }
@@ -2236,7 +2249,7 @@ PanelWindow {
                                         Layout.alignment: Qt.AlignHCenter
                                         name: modelData.icon
                                         size: 15
-                                        color: profTile.isActive ? modelData.color : (tileMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                                        color: profTile.isActive ? modelData.color : (tileMouse.containsMouse ? controlCenterWindow.ccText : controlCenterWindow.ccSubText)
                                     }
 
                                     Text {
@@ -2245,7 +2258,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 10
                                         font.bold: profTile.isActive
-                                        color: profTile.isActive ? Theme.textPrimary : Theme.textSecondary
+                                        color: profTile.isActive ? controlCenterWindow.ccText : controlCenterWindow.ccSubText
                                     }
                                 }
 
@@ -2269,7 +2282,7 @@ PanelWindow {
                         Icon {
                             name: "sparkles"
                             size: 11
-                            color: TunedService.activeMeta.color || Theme.accentAmber
+                            color: TunedService.activeMeta.color || controlCenterWindow.ccAccent(Theme.accentAmber)
                         }
 
                         Text {
@@ -2277,7 +2290,7 @@ PanelWindow {
                             text: TunedService.activeMeta.summary || TunedService.activeMeta.description || ""
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                             elide: Text.ElideRight
                         }
                     }
@@ -2287,8 +2300,8 @@ PanelWindow {
                         Layout.fillWidth: true
                         height: 180
                         radius: 8
-                        color: Theme.bgPill
-                        border.color: Theme.borderDim
+                        color: controlCenterWindow.ccPill
+                        border.color: controlCenterWindow.ccBorder
                         border.width: 1
                         clip: true
                         visible: tunedCol.parent.showAllProfiles
@@ -2312,8 +2325,8 @@ PanelWindow {
                                 height: 32
                                 radius: 6
                                 readonly property bool isSelected: TunedService.activeProfile === modelData.id
-                                color: isSelected ? Qt.alpha(modelData.color || Theme.accentCyan, 0.15) : (rowMouse.containsMouse ? Theme.bgHover : "transparent")
-                                border.color: isSelected ? (modelData.color || Theme.accentCyan) : "transparent"
+                                color: isSelected ? Qt.alpha(modelData.color || controlCenterWindow.ccAccent(Theme.accentCyan), 0.15) : (rowMouse.containsMouse ? controlCenterWindow.ccHover : "transparent")
+                                border.color: isSelected ? (modelData.color || controlCenterWindow.ccAccent(Theme.accentCyan)) : "transparent"
                                 border.width: 1
 
                                 RowLayout {
@@ -2325,7 +2338,7 @@ PanelWindow {
                                     Icon {
                                         name: modelData.icon || "sliders"
                                         size: 13
-                                        color: modelData.color || Theme.textMuted
+                                        color: modelData.color || controlCenterWindow.ccMuted
                                     }
 
                                     Text {
@@ -2333,7 +2346,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 10
                                         font.bold: isSelected
-                                        color: isSelected ? Theme.textPrimary : Theme.textSecondary
+                                        color: isSelected ? controlCenterWindow.ccText : controlCenterWindow.ccSubText
                                     }
 
                                     Text {
@@ -2341,14 +2354,14 @@ PanelWindow {
                                         text: modelData.summary || modelData.description || ""
                                         font.family: Theme.fontMono
                                         font.pixelSize: 8
-                                        color: Theme.textMuted
+                                        color: controlCenterWindow.ccMuted
                                         elide: Text.ElideRight
                                     }
 
                                     Icon {
                                         name: "check"
                                         size: 11
-                                        color: modelData.color || Theme.accentEmerald
+                                        color: modelData.color || controlCenterWindow.ccAccent(Theme.accentEmerald)
                                         visible: isSelected
                                     }
                                 }
@@ -2370,8 +2383,8 @@ PanelWindow {
             Rectangle {
                 Layout.fillWidth: true
                 radius: 12
-                color: Theme.bgCard
-                border.color: Theme.borderDim
+                color: controlCenterWindow.ccCard
+                border.color: controlCenterWindow.ccBorder
                 border.width: 1
                 visible: BatteryService.available
                 implicitHeight: batCol.implicitHeight + 20
@@ -2389,7 +2402,7 @@ PanelWindow {
                         Icon {
                             name: BatteryService.isCharging ? "battery-charging" : (BatteryService.percentage <= 20 ? "battery-warning" : "battery")
                             size: 14
-                            color: BatteryService.isCharging ? Theme.accentEmerald : (BatteryService.percentage <= 20 ? Theme.accentRose : Theme.accentAmber)
+                            color: BatteryService.isCharging ? controlCenterWindow.ccAccent(Theme.accentEmerald) : (BatteryService.percentage <= 20 ? Theme.accentRose : Theme.accentAmber)
                         }
 
                         Text {
@@ -2397,7 +2410,7 @@ PanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                         }
 
                         Item { Layout.fillWidth: true }
@@ -2407,7 +2420,7 @@ PanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             font.bold: true
-                            color: BatteryService.isCharging ? Theme.accentEmerald : Theme.textPrimary
+                            color: BatteryService.isCharging ? controlCenterWindow.ccAccent(Theme.accentEmerald) : controlCenterWindow.ccText
                         }
                     }
 
@@ -2422,7 +2435,7 @@ PanelWindow {
                         Rectangle {
                             width: parent.width * Math.max(0.02, Math.min(1.0, BatteryService.percentage / 100))
                             height: parent.height
-                            color: BatteryService.isCharging ? Theme.accentEmerald : (BatteryService.percentage <= 20 ? Theme.accentRose : Theme.accentAmber)
+                            color: BatteryService.isCharging ? controlCenterWindow.ccAccent(Theme.accentEmerald) : (BatteryService.percentage <= 20 ? Theme.accentRose : Theme.accentAmber)
                         }
                     }
 
@@ -2431,8 +2444,8 @@ PanelWindow {
                         Layout.fillWidth: true
                         height: 30
                         radius: 6
-                        color: openStatsBtnMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                        border.color: openStatsBtnMouse.containsMouse ? Theme.accentSky : Theme.borderDim
+                        color: openStatsBtnMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                        border.color: openStatsBtnMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentSky) : controlCenterWindow.ccBorder
                         border.width: 1
 
                         RowLayout {
@@ -2442,7 +2455,7 @@ PanelWindow {
                             Icon {
                                 name: "activity"
                                 size: 12
-                                color: openStatsBtnMouse.containsMouse ? Theme.accentSky : Theme.textSecondary
+                                color: openStatsBtnMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentSky) : controlCenterWindow.ccSubText
                             }
 
                             Text {
@@ -2450,7 +2463,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: openStatsBtnMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                color: openStatsBtnMouse.containsMouse ? controlCenterWindow.ccText : controlCenterWindow.ccSubText
                             }
                         }
 
@@ -2480,7 +2493,7 @@ PanelWindow {
                     Icon {
                         name: "palette"
                         size: 12
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
 
                     Text {
@@ -2488,7 +2501,7 @@ PanelWindow {
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         font.bold: true
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
                     Item { Layout.fillWidth: true }
                     // Auto-cycle toggle button
@@ -2496,8 +2509,8 @@ PanelWindow {
                         height: 22
                         implicitWidth: cycleRow.implicitWidth + 12
                         radius: 6
-                        color: Theme.autoCycle ? Theme.accentViolet : Theme.bgPill
-                        border.color: Theme.autoCycle ? Theme.accentViolet : Theme.borderDim
+                        color: Theme.autoCycle ? controlCenterWindow.ccAccent(Theme.accentViolet) : controlCenterWindow.ccPill
+                        border.color: Theme.autoCycle ? controlCenterWindow.ccAccent(Theme.accentViolet) : controlCenterWindow.ccBorder
                         border.width: 1
 
                         RowLayout {
@@ -2508,7 +2521,7 @@ PanelWindow {
                             Icon {
                                 name: "refresh-cw"
                                 size: 10
-                                color: Theme.autoCycle ? Theme.textOnAccent : Theme.accentViolet
+                                color: Theme.autoCycle ? Theme.textOnAccent : controlCenterWindow.ccAccent(Theme.accentViolet)
                             }
 
                             Text {
@@ -2516,7 +2529,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: Theme.autoCycle ? Theme.textOnAccent : Theme.textMuted
+                                color: Theme.autoCycle ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
                         }
 
@@ -2536,7 +2549,7 @@ PanelWindow {
                     height: Math.min(themeGrid.implicitHeight + 8, 148)
                     radius: 8
                     color: ShellState.glassEnabled ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(0, 0, 0, 0.20)
-                    border.color: Theme.borderDim
+                    border.color: controlCenterWindow.ccBorder
                     border.width: 1
                     clip: true
 
@@ -2584,8 +2597,8 @@ PanelWindow {
                                     readonly property bool isSelected: Theme.currentThemeKey === modelData
                                     readonly property var pal: (Theme.palettes && Theme.palettes[modelData]) || ({ "name": modelData, "accentViolet": "#A78BFA", "accentSky": "#38BDF8" })
 
-                                    color: isSelected ? Theme.bgCard : (chipMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                    border.color: isSelected ? (pal.accentViolet || Theme.accentViolet) : Theme.borderDim
+                                    color: isSelected ? controlCenterWindow.ccCard : (chipMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill)
+                                    border.color: isSelected ? (pal.accentViolet || controlCenterWindow.ccAccent(Theme.accentViolet)) : controlCenterWindow.ccBorder
                                     border.width: isSelected ? 1.5 : 1
 
                                     RowLayout {
@@ -2601,13 +2614,13 @@ PanelWindow {
                                                 width: 8
                                                 height: 8
                                                 radius: 4
-                                                color: pal.accentViolet || Theme.accentViolet
+                                                color: pal.accentViolet || controlCenterWindow.ccAccent(Theme.accentViolet)
                                             }
                                             Rectangle {
                                                 width: 8
                                                 height: 8
                                                 radius: 4
-                                                color: pal.accentSky || Theme.accentSky
+                                                color: pal.accentSky || controlCenterWindow.ccAccent(Theme.accentSky)
                                             }
                                         }
 
@@ -2617,7 +2630,7 @@ PanelWindow {
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 10
                                             font.bold: isSelected
-                                            color: isSelected ? (pal.accentViolet || Theme.accentViolet) : Theme.textPrimary
+                                            color: isSelected ? (pal.accentViolet || controlCenterWindow.ccAccent(Theme.accentViolet)) : controlCenterWindow.ccText
                                             elide: Text.ElideRight
                                         }
 
@@ -2625,7 +2638,7 @@ PanelWindow {
                                             visible: isSelected
                                             name: "check"
                                             size: 11
-                                            color: pal.accentViolet || Theme.accentViolet
+                                            color: pal.accentViolet || controlCenterWindow.ccAccent(Theme.accentViolet)
                                         }
                                     }
 
@@ -2661,7 +2674,7 @@ PanelWindow {
                     Icon {
                         name: "type"
                         size: 12
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
 
                     Text {
@@ -2669,7 +2682,7 @@ PanelWindow {
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         font.bold: true
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
 
                     Item { Layout.fillWidth: true }
@@ -2679,7 +2692,7 @@ PanelWindow {
                         font.family: Theme.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: Theme.accentViolet
+                        color: controlCenterWindow.ccAccent(Theme.accentViolet)
                     }
                 }
 
@@ -2699,8 +2712,8 @@ PanelWindow {
                             height: 32
                             radius: 8
                             readonly property bool isSelected: ShellState.fontPreset === modelData.id
-                            color: isSelected ? Theme.bgCard : (ccfMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                            border.color: isSelected ? Theme.accentViolet : Theme.borderDim
+                            color: isSelected ? controlCenterWindow.ccCard : (ccfMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill)
+                            border.color: isSelected ? controlCenterWindow.ccAccent(Theme.accentViolet) : controlCenterWindow.ccBorder
                             border.width: isSelected ? 1.5 : 1
 
                             RowLayout {
@@ -2714,7 +2727,7 @@ PanelWindow {
                                     font.family: modelData.font
                                     font.pixelSize: 11
                                     font.bold: true
-                                    color: isSelected ? Theme.accentViolet : Theme.textMuted
+                                    color: isSelected ? controlCenterWindow.ccAccent(Theme.accentViolet) : controlCenterWindow.ccMuted
                                 }
 
                                 Text {
@@ -2723,7 +2736,7 @@ PanelWindow {
                                     font.family: modelData.font
                                     font.pixelSize: 10
                                     font.bold: isSelected
-                                    color: isSelected ? Theme.accentViolet : Theme.textPrimary
+                                    color: isSelected ? controlCenterWindow.ccAccent(Theme.accentViolet) : controlCenterWindow.ccText
                                     elide: Text.ElideRight
                                 }
 
@@ -2731,7 +2744,7 @@ PanelWindow {
                                     visible: isSelected
                                     name: "check"
                                     size: 10
-                                    color: Theme.accentViolet
+                                    color: controlCenterWindow.ccAccent(Theme.accentViolet)
                                 }
                             }
 
@@ -2763,7 +2776,7 @@ PanelWindow {
                     Icon {
                         name: "image"
                         size: 12
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
 
                     Text {
@@ -2771,7 +2784,7 @@ PanelWindow {
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         font.bold: true
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
                     Item { Layout.fillWidth: true }
 
@@ -2780,15 +2793,15 @@ PanelWindow {
                         width: 22
                         height: 22
                         radius: 6
-                        color: wpPrevMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                        border.color: Theme.borderDim
+                        color: wpPrevMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                        border.color: controlCenterWindow.ccBorder
                         border.width: 1
 
                         Icon {
                             anchors.centerIn: parent
                             name: "chevron-left"
                             size: 12
-                            color: Theme.accentViolet
+                            color: controlCenterWindow.ccAccent(Theme.accentViolet)
                         }
 
                         MouseArea {
@@ -2805,15 +2818,15 @@ PanelWindow {
                         width: 22
                         height: 22
                         radius: 6
-                        color: wpNextMouse.containsMouse ? Theme.bgHover : Theme.bgPill
-                        border.color: Theme.borderDim
+                        color: wpNextMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                        border.color: controlCenterWindow.ccBorder
                         border.width: 1
 
                         Icon {
                             anchors.centerIn: parent
                             name: "chevron-right"
                             size: 12
-                            color: Theme.accentViolet
+                            color: controlCenterWindow.ccAccent(Theme.accentViolet)
                         }
 
                         MouseArea {
@@ -2831,8 +2844,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 30
                     radius: 8
-                    color: Theme.bgPill
-                    border.color: Theme.borderDim
+                    color: controlCenterWindow.ccPill
+                    border.color: controlCenterWindow.ccBorder
                     border.width: 1
 
                     RowLayout {
@@ -2846,7 +2859,7 @@ PanelWindow {
                             Layout.fillHeight: true
                             radius: 6
                             readonly property bool active: WallpaperService.mode === "theme"
-                            color: active ? Theme.accentViolet : (modeThemeM.containsMouse ? Theme.bgHover : "transparent")
+                            color: active ? controlCenterWindow.ccAccent(Theme.accentViolet) : (modeThemeM.containsMouse ? controlCenterWindow.ccHover : "transparent")
 
                             Text {
                                 anchors.centerIn: parent
@@ -2854,7 +2867,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 font.bold: parent.active
-                                color: parent.active ? Theme.textOnAccent : Theme.textMuted
+                                color: parent.active ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
 
                             MouseArea {
@@ -2872,7 +2885,7 @@ PanelWindow {
                             Layout.fillHeight: true
                             radius: 6
                             readonly property bool active: WallpaperService.mode === "manual"
-                            color: active ? Theme.accentViolet : (modeManM.containsMouse ? Theme.bgHover : "transparent")
+                            color: active ? controlCenterWindow.ccAccent(Theme.accentViolet) : (modeManM.containsMouse ? controlCenterWindow.ccHover : "transparent")
 
                             Text {
                                 anchors.centerIn: parent
@@ -2880,7 +2893,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 font.bold: parent.active
-                                color: parent.active ? Theme.textOnAccent : Theme.textMuted
+                                color: parent.active ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
 
                             MouseArea {
@@ -2904,7 +2917,7 @@ PanelWindow {
                             Layout.fillHeight: true
                             radius: 6
                             readonly property bool active: WallpaperService.mode === "gradient"
-                            color: active ? Theme.accentViolet : (modeGradM.containsMouse ? Theme.bgHover : "transparent")
+                            color: active ? controlCenterWindow.ccAccent(Theme.accentViolet) : (modeGradM.containsMouse ? controlCenterWindow.ccHover : "transparent")
 
                             Text {
                                 anchors.centerIn: parent
@@ -2912,7 +2925,7 @@ PanelWindow {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 font.bold: parent.active
-                                color: parent.active ? Theme.textOnAccent : Theme.textMuted
+                                color: parent.active ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
 
                             MouseArea {
@@ -2931,8 +2944,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 26
                     radius: 6
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
+                    color: controlCenterWindow.ccCard
+                    border.color: controlCenterWindow.ccBorder
                     border.width: 1
 
                     RowLayout {
@@ -2944,7 +2957,7 @@ PanelWindow {
                         Icon {
                             name: "image"
                             size: 11
-                            color: Theme.accentViolet
+                            color: controlCenterWindow.ccAccent(Theme.accentViolet)
                         }
 
                         Text {
@@ -2952,7 +2965,7 @@ PanelWindow {
                             text: WallpaperService.currentFileName
                             font.family: Theme.fontMono
                             font.pixelSize: 9
-                            color: Theme.textSecondary
+                            color: controlCenterWindow.ccSubText
                             elide: Text.ElideMiddle
                         }
                     }
@@ -2973,8 +2986,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: calCardCol.implicitHeight + 20
                     radius: 12
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
+                    color: controlCenterWindow.ccCard
+                    border.color: controlCenterWindow.ccBorder
                     border.width: 1
 
                     ColumnLayout {
@@ -2991,7 +3004,7 @@ PanelWindow {
                             Icon {
                                 name: "calendar"
                                 size: 14
-                                color: Theme.accentAmber
+                                color: controlCenterWindow.ccAccent(Theme.accentAmber)
                             }
 
                             Text {
@@ -2999,7 +3012,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 11
                                 font.bold: true
-                                color: Theme.accentSky
+                                color: controlCenterWindow.ccAccent(Theme.accentSky)
                             }
 
                             Item { Layout.fillWidth: true }
@@ -3009,8 +3022,8 @@ PanelWindow {
                                 height: 18
                                 implicitWidth: countTxt.implicitWidth + 10
                                 radius: 9
-                                color: Theme.bgPill
-                                border.color: CalendarService.count > 0 ? Theme.accentAmber : Theme.borderDim
+                                color: controlCenterWindow.ccPill
+                                border.color: CalendarService.count > 0 ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccBorder
                                 border.width: 1
 
                                 Text {
@@ -3020,7 +3033,7 @@ PanelWindow {
                                     font.family: Theme.fontMono
                                     font.pixelSize: 8
                                     font.bold: true
-                                    color: CalendarService.count > 0 ? Theme.accentAmber : Theme.textMuted
+                                    color: CalendarService.count > 0 ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccMuted
                                 }
                             }
 
@@ -3029,13 +3042,13 @@ PanelWindow {
                                 width: 18
                                 height: 18
                                 radius: 4
-                                color: calRefMouse.containsMouse ? Theme.bgHover : "transparent"
+                                color: calRefMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: "↻"
                                     font.pixelSize: 11
-                                    color: calRefMouse.containsMouse ? Theme.accentAmber : Theme.textMuted
+                                    color: calRefMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccMuted
 
                                     RotationAnimation on rotation {
                                         running: CalendarService.loading
@@ -3076,7 +3089,7 @@ PanelWindow {
                                             font.family: Theme.fontMono
                                             font.pixelSize: 9
                                             font.bold: true
-                                            color: (modelData === "Sa" || modelData === "Su") ? Theme.accentRose : Theme.textMuted
+                                            color: (modelData === "Sa" || modelData === "Su") ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccMuted
                                         }
                                     }
                                 }
@@ -3112,7 +3125,7 @@ PanelWindow {
                                             height: 20
                                             radius: 10
                                             visible: isCurrentMonthDay
-                                            color: isToday ? Theme.accentAmber : "transparent"
+                                            color: isToday ? controlCenterWindow.ccAccent(Theme.accentAmber) : "transparent"
 
                                             Text {
                                                 anchors.centerIn: parent
@@ -3120,7 +3133,7 @@ PanelWindow {
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 9
                                                 font.bold: isToday
-                                                color: isToday ? Theme.bgBase : Theme.textPrimary
+                                                color: isToday ? controlCenterWindow.ccBase : controlCenterWindow.ccText
                                             }
                                         }
                                     }
@@ -3132,7 +3145,7 @@ PanelWindow {
                         Rectangle {
                             Layout.fillWidth: true
                             height: 1
-                            color: Theme.borderDim
+                            color: controlCenterWindow.ccBorder
                         }
 
                         // Today's Events Timeline
@@ -3148,8 +3161,8 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     implicitHeight: ccEvRow.implicitHeight + 12
                                     radius: 6
-                                    color: ccEvM.containsMouse ? Theme.bgHover : Theme.bgPill
-                                    border.color: modelData.is_now ? Theme.accentEmerald : Theme.borderDim
+                                    color: ccEvM.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill
+                                    border.color: modelData.is_now ? controlCenterWindow.ccAccent(Theme.accentEmerald) : controlCenterWindow.ccBorder
                                     border.width: 1
 
                                     RowLayout {
@@ -3162,7 +3175,7 @@ PanelWindow {
                                             width: 3
                                             Layout.fillHeight: true
                                             radius: 1.5
-                                            color: modelData.calendar_color || Theme.accentAmber
+                                            color: modelData.calendar_color || controlCenterWindow.ccAccent(Theme.accentAmber)
                                         }
 
                                         ColumnLayout {
@@ -3178,7 +3191,7 @@ PanelWindow {
                                                     font.family: Theme.fontFamily
                                                     font.pixelSize: 11
                                                     font.bold: true
-                                                    color: Theme.textPrimary
+                                                    color: controlCenterWindow.ccText
                                                     Layout.fillWidth: true
                                                     elide: Text.ElideRight
                                                 }
@@ -3188,7 +3201,7 @@ PanelWindow {
                                                     height: 14
                                                     implicitWidth: ccNowTxt.implicitWidth + 8
                                                     radius: 3
-                                                    color: modelData.is_now ? Theme.accentEmerald : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
+                                                    color: modelData.is_now ? controlCenterWindow.ccAccent(Theme.accentEmerald) : Qt.rgba(Theme.accentSky.r, Theme.accentSky.g, Theme.accentSky.b, 0.2)
 
                                                     Text {
                                                         id: ccNowTxt
@@ -3197,7 +3210,7 @@ PanelWindow {
                                                         font.family: Theme.fontMono
                                                         font.pixelSize: 8
                                                         font.bold: true
-                                                        color: modelData.is_now ? Theme.bgBase : Theme.accentSky
+                                                        color: modelData.is_now ? controlCenterWindow.ccBase : controlCenterWindow.ccAccent(Theme.accentSky)
                                                     }
                                                 }
                                             }
@@ -3210,7 +3223,7 @@ PanelWindow {
                                                     text: modelData.time_str
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 9
-                                                    color: Theme.accentSky
+                                                    color: controlCenterWindow.ccAccent(Theme.accentSky)
                                                 }
 
                                                 Text {
@@ -3218,7 +3231,7 @@ PanelWindow {
                                                     text: "• " + modelData.location
                                                     font.family: Theme.fontFamily
                                                     font.pixelSize: 9
-                                                    color: Theme.textMuted
+                                                    color: controlCenterWindow.ccMuted
                                                     Layout.fillWidth: true
                                                     elide: Text.ElideRight
                                                 }
@@ -3243,14 +3256,14 @@ PanelWindow {
                             height: 30
                             radius: 6
                             visible: CalendarService.todayEvents.length === 0
-                            color: Theme.bgPill
+                            color: controlCenterWindow.ccPill
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "🎉 No events scheduled for today"
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
                         }
 
@@ -3265,7 +3278,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
 
                             Repeater {
@@ -3280,14 +3293,14 @@ PanelWindow {
                                         font.family: Theme.fontMono
                                         font.pixelSize: 9
                                         font.bold: true
-                                        color: Theme.accentViolet
+                                        color: controlCenterWindow.ccAccent(Theme.accentViolet)
                                     }
 
                                     Text {
                                         text: modelData.title
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 10
-                                        color: Theme.textSecondary
+                                        color: controlCenterWindow.ccSubText
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
                                     }
@@ -3296,7 +3309,7 @@ PanelWindow {
                                         text: modelData.time_str
                                         font.family: Theme.fontMono
                                         font.pixelSize: 8
-                                        color: Theme.textMuted
+                                        color: controlCenterWindow.ccMuted
                                     }
                                 }
                             }
@@ -3310,7 +3323,7 @@ PanelWindow {
                                 text: "Calendar • " + (CalendarService.status === "offline" ? "Offline" : "Synced")
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
-                                color: Theme.textMuted
+                                color: controlCenterWindow.ccMuted
                             }
 
                             Item { Layout.fillWidth: true }
@@ -3320,7 +3333,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: ccOpenCalM.containsMouse ? Theme.accentCyan : Theme.textMuted
+                                color: ccOpenCalM.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
 
                                 MouseArea {
                                     id: ccOpenCalM
@@ -3344,7 +3357,7 @@ PanelWindow {
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         font.bold: true
-                        color: Theme.textMuted
+                        color: controlCenterWindow.ccMuted
                     }
                 }
 
@@ -3357,8 +3370,8 @@ PanelWindow {
                         height: 26
                         implicitWidth: dndRow.implicitWidth + 12
                         radius: 13
-                        color: NotificationService.dnd ? Theme.accentRose : Theme.bgPill
-                        border.color: NotificationService.dnd ? Theme.accentRose : Theme.borderDim
+                        color: NotificationService.dnd ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccPill
+                        border.color: NotificationService.dnd ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccBorder
                         border.width: 1
 
                         RowLayout {
@@ -3369,7 +3382,7 @@ PanelWindow {
                             Icon {
                                 name: NotificationService.dnd ? "bell-off" : "bell"
                                 size: 11
-                                color: NotificationService.dnd ? Theme.textOnAccent : Theme.textMuted
+                                color: NotificationService.dnd ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
 
                             Text {
@@ -3379,7 +3392,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: NotificationService.dnd ? Theme.textOnAccent : Theme.textMuted
+                                color: NotificationService.dnd ? Theme.textOnAccent : controlCenterWindow.ccMuted
                             }
                         }
 
@@ -3402,8 +3415,8 @@ PanelWindow {
                             height: 24
                             implicitWidth: focusLbl.implicitWidth + 12
                             radius: 12
-                            color: focusArea.containsMouse ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.24) : Theme.bgPill
-                            border.color: Theme.borderDim
+                            color: focusArea.containsMouse ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.24) : controlCenterWindow.ccPill
+                            border.color: controlCenterWindow.ccBorder
                             border.width: 1
                             Text {
                                 id: focusLbl
@@ -3412,7 +3425,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: Theme.textSecondary
+                                color: controlCenterWindow.ccSubText
                             }
                             MouseArea {
                                 id: focusArea
@@ -3431,8 +3444,8 @@ PanelWindow {
                         height: 24
                         implicitWidth: clearNotifsRow.implicitWidth + 12
                         radius: 6
-                        color: clearNotifsMouse.containsMouse ? Theme.accentRose : Theme.bgPill
-                        border.color: Theme.borderDim
+                        color: clearNotifsMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccPill
+                        border.color: controlCenterWindow.ccBorder
                         border.width: 1
                         visible: NotificationService.history.length > 0
 
@@ -3444,14 +3457,14 @@ PanelWindow {
                             Icon {
                                 name: "trash-2"
                                 size: 11
-                                color: clearNotifsMouse.containsMouse ? "#FFFFFF" : Theme.accentRose
+                                color: clearNotifsMouse.containsMouse ? "#FFFFFF" : controlCenterWindow.ccAccent(Theme.accentRose)
                             }
 
                             Text {
                                 text: "Clear All"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
-                                color: clearNotifsMouse.containsMouse ? "#FFFFFF" : Theme.textMuted
+                                color: clearNotifsMouse.containsMouse ? "#FFFFFF" : controlCenterWindow.ccMuted
                             }
                         }
 
@@ -3489,8 +3502,8 @@ PanelWindow {
                             readonly property bool isCollapsed: !!notifHistoryCol.collapsedApps[String(modelData.appName || "").toLowerCase()]
                             Layout.fillWidth: true
                             radius: 12
-                            color: Theme.bgCard
-                            border.color: modelData.isMuted ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.35) : Theme.borderDim
+                            color: controlCenterWindow.ccCard
+                            border.color: modelData.isMuted ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.35) : controlCenterWindow.ccBorder
                             border.width: 1
                             implicitHeight: groupCol.implicitHeight + 16
 
@@ -3522,13 +3535,13 @@ PanelWindow {
                                             Icon {
                                                 name: groupCard.isCollapsed ? "chevron-right" : "chevron-down"
                                                 size: 12
-                                                color: Theme.textMuted
+                                                color: controlCenterWindow.ccMuted
                                             }
 
                                             Icon {
                                                 name: modelData.isMuted ? "bell-off" : "bell"
                                                 size: 12
-                                                color: modelData.isMuted ? Theme.accentAmber : Theme.accentSky
+                                                color: modelData.isMuted ? controlCenterWindow.ccAccent(Theme.accentAmber) : Theme.accentSky
                                             }
 
                                             Text {
@@ -3536,7 +3549,7 @@ PanelWindow {
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 11
                                                 font.bold: true
-                                                color: modelData.isMuted ? Theme.accentAmber : Theme.accentSky
+                                                color: modelData.isMuted ? controlCenterWindow.ccAccent(Theme.accentAmber) : Theme.accentSky
                                                 elide: Text.ElideRight
                                             }
 
@@ -3544,8 +3557,8 @@ PanelWindow {
                                                 height: 16
                                                 implicitWidth: cntTxt.implicitWidth + 8
                                                 radius: 8
-                                                color: Theme.bgPill
-                                                border.color: Theme.borderDim
+                                                color: controlCenterWindow.ccPill
+                                                border.color: controlCenterWindow.ccBorder
                                                 border.width: 1
                                                 Text {
                                                     id: cntTxt
@@ -3554,7 +3567,7 @@ PanelWindow {
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 8
                                                     font.bold: true
-                                                    color: Theme.textMuted
+                                                    color: controlCenterWindow.ccMuted
                                                 }
                                             }
 
@@ -3563,7 +3576,7 @@ PanelWindow {
                                                 text: "· " + (modelData.items[0].summary || "")
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 10
-                                                color: Theme.textMuted
+                                                color: controlCenterWindow.ccMuted
                                                 elide: Text.ElideRight
                                                 Layout.fillWidth: true
                                             }
@@ -3579,8 +3592,8 @@ PanelWindow {
                                         radius: 10
                                         color: modelData.isMuted
                                             ? Qt.rgba(Theme.accentAmber.r, Theme.accentAmber.g, Theme.accentAmber.b, 0.18)
-                                            : (muteAppMouse.containsMouse ? Theme.bgHover : Theme.bgPill)
-                                        border.color: modelData.isMuted ? Theme.accentAmber : Theme.borderDim
+                                            : (muteAppMouse.containsMouse ? controlCenterWindow.ccHover : controlCenterWindow.ccPill)
+                                        border.color: modelData.isMuted ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccBorder
                                         border.width: 1
 
                                         RowLayout {
@@ -3590,14 +3603,14 @@ PanelWindow {
                                             Icon {
                                                 name: modelData.isMuted ? "bell" : "bell-off"
                                                 size: 10
-                                                color: modelData.isMuted ? Theme.accentAmber : Theme.textMuted
+                                                color: modelData.isMuted ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccMuted
                                             }
                                             Text {
                                                 text: modelData.isMuted ? "Unmute" : "Mute"
                                                 font.family: Theme.fontMono
                                                 font.pixelSize: 8
                                                 font.bold: true
-                                                color: modelData.isMuted ? Theme.accentAmber : Theme.textMuted
+                                                color: modelData.isMuted ? controlCenterWindow.ccAccent(Theme.accentAmber) : controlCenterWindow.ccMuted
                                             }
                                         }
 
@@ -3615,13 +3628,13 @@ PanelWindow {
                                         width: 20
                                         height: 20
                                         radius: 10
-                                        color: clrAppMouse.containsMouse ? Theme.bgHover : "transparent"
+                                        color: clrAppMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
 
                                         Icon {
                                             anchors.centerIn: parent
                                             name: "trash-2"
                                             size: 10
-                                            color: clrAppMouse.containsMouse ? Theme.accentRose : Theme.textMuted
+                                            color: clrAppMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccMuted
                                         }
 
                                         MouseArea {
@@ -3649,7 +3662,7 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         radius: 8
                                         color: Qt.rgba(0, 0, 0, 0.18)
-                                        border.color: Theme.borderDim
+                                        border.color: controlCenterWindow.ccBorder
                                         border.width: 1
                                         implicitHeight: notifItemCol.implicitHeight + 12
 
@@ -3669,7 +3682,7 @@ PanelWindow {
                                                     font.family: Theme.fontFamily
                                                     font.pixelSize: 11
                                                     font.bold: true
-                                                    color: Theme.textPrimary
+                                                    color: controlCenterWindow.ccText
                                                     wrapMode: Text.Wrap
                                                     elide: Text.ElideRight
                                                     maximumLineCount: 2
@@ -3679,7 +3692,7 @@ PanelWindow {
                                                     text: modelData.time
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 9
-                                                    color: Theme.textMuted
+                                                    color: controlCenterWindow.ccMuted
                                                 }
 
                                                 // Copy notification
@@ -3687,12 +3700,12 @@ PanelWindow {
                                                     width: 16
                                                     height: 16
                                                     radius: 8
-                                                    color: cpMouse.containsMouse ? Theme.bgHover : "transparent"
+                                                    color: cpMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
                                                     Icon {
                                                         anchors.centerIn: parent
                                                         name: "copy"
                                                         size: 9
-                                                        color: cpMouse.containsMouse ? Theme.accentCyan : Theme.textMuted
+                                                        color: cpMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccMuted
                                                     }
                                                     MouseArea {
                                                         id: cpMouse
@@ -3708,12 +3721,12 @@ PanelWindow {
                                                     width: 16
                                                     height: 16
                                                     radius: 8
-                                                    color: disMouse.containsMouse ? Theme.bgHover : "transparent"
+                                                    color: disMouse.containsMouse ? controlCenterWindow.ccHover : "transparent"
                                                     Icon {
                                                         anchors.centerIn: parent
                                                         name: "x"
                                                         size: 9
-                                                        color: disMouse.containsMouse ? Theme.accentRose : Theme.textMuted
+                                                        color: disMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentRose) : controlCenterWindow.ccMuted
                                                     }
                                                     MouseArea {
                                                         id: disMouse
@@ -3730,7 +3743,7 @@ PanelWindow {
                                                 text: modelData.body
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: 10
-                                                color: Theme.textSecondary
+                                                color: controlCenterWindow.ccSubText
                                                 wrapMode: Text.Wrap
                                                 elide: Text.ElideRight
                                                 maximumLineCount: 3
@@ -3751,8 +3764,8 @@ PanelWindow {
                                                         height: 20
                                                         implicitWidth: histActLbl.implicitWidth + 12
                                                         radius: 10
-                                                        color: histActMouse.containsMouse ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22) : Theme.bgPill
-                                                        border.color: histActMouse.containsMouse ? Theme.accentCyan : Theme.borderDim
+                                                        color: histActMouse.containsMouse ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22) : controlCenterWindow.ccPill
+                                                        border.color: histActMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccBorder
                                                         border.width: 1
 
                                                         Text {
@@ -3762,7 +3775,7 @@ PanelWindow {
                                                             font.family: Theme.fontFamily
                                                             font.pixelSize: 9
                                                             font.bold: true
-                                                            color: histActMouse.containsMouse ? Theme.accentCyan : Theme.textPrimary
+                                                            color: histActMouse.containsMouse ? controlCenterWindow.ccAccent(Theme.accentCyan) : controlCenterWindow.ccText
                                                         }
 
                                                         MouseArea {
@@ -3789,8 +3802,8 @@ PanelWindow {
                     Layout.fillWidth: true
                     height: 120
                     radius: 10
-                    color: Theme.bgCard
-                    border.color: Theme.borderDim
+                    color: controlCenterWindow.ccCard
+                    border.color: controlCenterWindow.ccBorder
                     border.width: 1
                     visible: NotificationService.history.length === 0
 
@@ -3802,7 +3815,7 @@ PanelWindow {
                             Layout.alignment: Qt.AlignHCenter
                             name: "bell"
                             size: 26
-                            color: Theme.accentViolet
+                            color: controlCenterWindow.ccAccent(Theme.accentViolet)
                         }
 
                         Text {
@@ -3811,7 +3824,7 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: controlCenterWindow.ccText
                         }
 
                         Text {
@@ -3819,7 +3832,7 @@ PanelWindow {
                             text: "No new notifications"
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
-                            color: Theme.textMuted
+                            color: controlCenterWindow.ccMuted
                         }
                     }
                 }
