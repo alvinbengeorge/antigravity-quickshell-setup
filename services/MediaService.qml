@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import "../theme"
 
 Singleton {
     id: root
@@ -92,6 +93,7 @@ Singleton {
 
     property string artColor: ""
     property string trackArtLocal: "/tmp/quickshell_media_art.jpg"
+    property string trackArtLocalPath: ""
 
     Process {
         id: colorExtractorProc
@@ -107,6 +109,9 @@ Singleton {
                     if (res && res.color) {
                         root.artColor = res.color;
                     }
+                    if (res && res.cacheFile) {
+                        root.trackArtLocalPath = res.cacheFile;
+                    }
                 } catch(e) {}
             }
         }
@@ -120,6 +125,7 @@ Singleton {
             return;
         }
         if (trackArtUrl && trackArtUrl.length > 0) {
+            colorExtractorProc.running = false;
             colorExtractorProc.command = [
                 root.colorExtractorBin,
                 trackArtUrl
@@ -127,6 +133,13 @@ Singleton {
             colorExtractorProc.running = true;
         } else {
             root.artColor = "";
+            root.trackArtLocalPath = "";
+        }
+    }
+
+    onTrackArtLocalPathChanged: {
+        if (Theme.fromMediaArtActive && root.trackArtLocalPath.length > 0) {
+            Theme.extractTemporaryWallpaperTheme(root.trackArtLocalPath, true);
         }
     }
 

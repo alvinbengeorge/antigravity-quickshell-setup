@@ -46,12 +46,16 @@ Singleton {
                 }
             }
             const persistedFromWp = Boolean(themeAdapter.fromWallpaper);
-            if (persistedFromWp) {
+            const persistedFromArt = Boolean(themeAdapter.fromMediaArt);
+            if (persistedFromArt) {
+                theme._suppressFromWpNotify = true;
+                theme.fromMediaArtActive = true;
+            } else if (persistedFromWp) {
                 theme._suppressFromWpNotify = true;
                 theme.fromWallpaperActive = true;
             }
             theme.isLoaded = true;
-            if (!persistedFromWp) {
+            if (!persistedFromWp && !persistedFromArt) {
                 theme.syncKitty();
                 theme.syncSystemTheme();
                 theme.syncHyprlock();
@@ -65,6 +69,7 @@ Singleton {
             theme.syncHyprlock();
             themeAdapter.currentTheme = theme.currentThemeKey;
             themeAdapter.fromWallpaper = theme.fromWallpaperActive;
+            themeAdapter.fromMediaArt = theme.fromMediaArtActive;
             fileWriteTimer.restart();
         }
 
@@ -72,6 +77,7 @@ Singleton {
             id: themeAdapter
             property string currentTheme: "deepspace"
             property bool fromWallpaper: false
+            property bool fromMediaArt: false
         }
     }
 
@@ -81,7 +87,7 @@ Singleton {
         path: theme.stateDir + "/temp-wallpaper-theme.json"
         watchChanges: false
         onLoaded: {
-            if (theme.fromWallpaperActive && !theme.tempWallpaperPalette && cachedTempWpAdapter.theme && cachedTempWpAdapter.theme.id) {
+            if ((theme.fromWallpaperActive || theme.fromMediaArtActive) && !theme.tempWallpaperPalette && cachedTempWpAdapter.theme && cachedTempWpAdapter.theme.id) {
                 theme.tempWallpaperPalette = cachedTempWpAdapter.theme;
             }
         }
@@ -145,7 +151,7 @@ Singleton {
         onTriggered: theme.nextTheme()
     }
 
-    readonly property string activeSyncKey: (theme.fromWallpaperActive && theme.tempWallpaperPalette) ? "temp_wallpaper" : theme.currentThemeKey
+    readonly property string activeSyncKey: ((theme.fromWallpaperActive || theme.fromMediaArtActive) && theme.tempWallpaperPalette) ? "temp_wallpaper" : theme.currentThemeKey
 
     function syncKitty() {
         Quickshell.execDetached([Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/apply_kitty_theme", theme.activeSyncKey]);
@@ -167,7 +173,7 @@ Singleton {
             themeAdapter.currentTheme = theme.currentThemeKey;
             fileWriteTimer.restart();
         }
-        if (!theme.fromWallpaperActive) {
+        if (!theme.fromWallpaperActive && !theme.fromMediaArtActive) {
             theme.syncKitty();
             theme.syncSystemTheme(); // hyprlock is updated inside this
         }
@@ -181,21 +187,54 @@ Singleton {
     }
 
     property bool fromWallpaperActive: false
+    property bool fromMediaArtActive: false
     property var tempWallpaperPalette: null
     property bool isExtractingWallpaper: false
     property string _pendingWpPath: ""
     property bool _suppressFromWpNotify: false
+    property bool _switchingDynamicSource: false
 
     onFromWallpaperActiveChanged: {
         if (theme.isLoaded) {
             themeAdapter.fromWallpaper = theme.fromWallpaperActive;
             fileWriteTimer.restart();
         }
+        if (theme._switchingDynamicSource) {
+            return;
+        }
         if (theme.fromWallpaperActive) {
             const wp = theme._pendingWpPath;
             theme._pendingWpPath = "";
-            theme.extractTemporaryWallpaperTheme(wp);
-        } else {
+            theme.extractTemporaryWallpaperTheme(wp, false);
+        } else if (!theme.fromMediaArtActive) {
+            theme.tempWallpaperPalette = null;
+            Quickshell.execDetached(["rm", "-f", theme.stateDir + "/temp-wallpaper-theme.json"]);
+            theme.syncKitty();
+            theme.syncSystemTheme(); // hyprlock updated inside
+            if (!theme._suppressFromWpNotify) {
+                Quickshell.execDetached(["notify-send", "-a", "Antigravity", "Theme Mode", "Reverted to saved theme: " + theme.themeName]);
+            }
+            theme._suppressFromWpNotify = false;
+        }
+    }
+
+    onFromMediaArtActiveChanged: {
+        if (theme.isLoaded) {
+            themeAdapter.fromMediaArt = theme.fromMediaArtActive;
+            fileWriteTimer.restart();
+        }
+        if (theme._switchingDynamicSource) {
+            return;
+        }
+        if (theme.fromMediaArtActive) {
+            const art = theme._pendingWpPath;
+            theme._pendingWpPath = "";
+            if (art && art.length > 0) {
+                theme.extractTemporaryWallpaperTheme(art, true);
+            } else {
+                theme._suppressFromWpNotify = false;
+            }
+        } else if (!theme.fromWallpaperActive) {
             theme.tempWallpaperPalette = null;
             Quickshell.execDetached(["rm", "-f", theme.stateDir + "/temp-wallpaper-theme.json"]);
             theme.syncKitty();
@@ -210,15 +249,39 @@ Singleton {
     function toggleFromWallpaper(wallpaperPath) {
         if (!theme.fromWallpaperActive) {
             theme._pendingWpPath = wallpaperPath || "";
+            if (theme.fromMediaArtActive) {
+                theme._switchingDynamicSource = true;
+                theme.fromMediaArtActive = false;
+                theme._switchingDynamicSource = false;
+            }
             theme.fromWallpaperActive = true;
         } else {
             theme.fromWallpaperActive = false;
         }
     }
 
+    function toggleFromMediaArt(artPath) {
+        if (!theme.fromMediaArtActive) {
+            theme._pendingWpPath = artPath || "";
+            if (theme.fromWallpaperActive) {
+                theme._switchingDynamicSource = true;
+                theme.fromWallpaperActive = false;
+                theme._switchingDynamicSource = false;
+            }
+            theme.fromMediaArtActive = true;
+        } else {
+            theme.fromMediaArtActive = false;
+        }
+    }
+
     function setTheme(name) {
-        if (theme.fromWallpaperActive) {
+        if (theme.fromWallpaperActive || theme.fromMediaArtActive) {
+            theme._switchingDynamicSource = true;
             theme.fromWallpaperActive = false;
+            theme.fromMediaArtActive = false;
+            theme._switchingDynamicSource = false;
+            theme.tempWallpaperPalette = null;
+            Quickshell.execDetached(["rm", "-f", theme.stateDir + "/temp-wallpaper-theme.json"]);
         }
         const idx = theme.themeKeys.indexOf(name);
         if (idx !== -1) {
@@ -279,12 +342,14 @@ Singleton {
         }
     }
 
-    function extractTemporaryWallpaperTheme(wallpaperPath) {
+    function extractTemporaryWallpaperTheme(wallpaperPath, quiet) {
+        if (!wallpaperPath || wallpaperPath.length === 0) return;
         theme.isExtractingWallpaper = true;
-        const wp = wallpaperPath || "";
+        if (quiet === true) theme._suppressFromWpNotify = true;
+        wpTempExtractProc.running = false;
         wpTempExtractProc.command = [
             Quickshell.env("HOME") + "/Desktop/personal/custom_quickshell/bin/extract_wallpaper_theme",
-            wp,
+            wallpaperPath,
             "--temp"
         ];
         wpTempExtractProc.running = true;

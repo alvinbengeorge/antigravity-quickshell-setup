@@ -20,6 +20,7 @@ Singleton {
     property string transitionType: "ink" // "ripple", "wipe", "zoom", "burn", "fade", "ink"
     property int autoSwitchSeconds: 0 // 0 = OFF, 30, 60, 300, 600, 900
     property string atmosphereMode: "off" // "off", "aurora", "rain", "motes"
+    property bool mediaArtOverride: false
     property bool liteModeActive: false
     readonly property bool parallaxActive: parallaxEnabled && !liteModeActive
 
@@ -90,6 +91,9 @@ Singleton {
             if (wpAdapter.atmosphereMode) {
                 root.atmosphereMode = wpAdapter.atmosphereMode;
             }
+            if (wpAdapter.mediaArtOverride !== undefined) {
+                root.mediaArtOverride = wpAdapter.mediaArtOverride;
+            }
             root.isLoaded = true;
         }
         onLoadFailed: error => {
@@ -102,6 +106,7 @@ Singleton {
             wpAdapter.transitionType = root.transitionType;
             wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
             wpAdapter.atmosphereMode = root.atmosphereMode;
+            wpAdapter.mediaArtOverride = root.mediaArtOverride;
             wpWriteTimer.restart();
         }
 
@@ -115,6 +120,7 @@ Singleton {
             property string transitionType: "ripple"
             property int autoSwitchSeconds: 0
             property string atmosphereMode: "off"
+            property bool mediaArtOverride: false
         }
     }
 
@@ -128,6 +134,7 @@ Singleton {
         wpAdapter.transitionType = root.transitionType;
         wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
         wpAdapter.atmosphereMode = root.atmosphereMode;
+        wpAdapter.mediaArtOverride = root.mediaArtOverride;
         wpWriteTimer.restart();
     }
 
@@ -138,13 +145,14 @@ Singleton {
     onTransitionTypeChanged: saveState()
     onAutoSwitchSecondsChanged: saveState()
     onAtmosphereModeChanged: saveState()
+    onMediaArtOverrideChanged: saveState()
     onFitModeChanged: {
         saveState();
         Qt.callLater(refreshLumaGrid);
     }
 
     onCurrentWallpaperChanged: {
-        if (Theme.fromWallpaperActive && root.currentWallpaper.length > 0) {
+        if (Theme.fromWallpaperActive && !Theme.fromMediaArtActive && root.currentWallpaper.length > 0) {
             Theme.extractTemporaryWallpaperTheme(root.currentWallpaper);
         }
         Theme.syncHyprlock();
@@ -152,12 +160,19 @@ Singleton {
     }
 
     readonly property string currentWallpaper: {
+        if (root.mediaArtOverride && MediaService.hasMedia && MediaService.trackArtLocalPath.length > 0) {
+            return MediaService.trackArtLocalPath;
+        }
         if (root.mode === "theme") {
             return Theme.currentWallpaper;
         } else if (root.mode === "manual") {
             return root.manualWallpaper;
         }
         return "";
+    }
+
+    function toggleMediaArtOverride() {
+        root.mediaArtOverride = !root.mediaArtOverride;
     }
 
     readonly property string currentFileName: {

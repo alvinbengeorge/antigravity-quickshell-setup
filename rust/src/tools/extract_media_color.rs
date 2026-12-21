@@ -55,7 +55,26 @@ fn hsv_to_rgb(h: f64, s: f64, v: f64) -> (u8, u8, u8) {
     )
 }
 
-fn fetch_art_data(art_url: &str) -> Option<Vec<u8>> {
+fn fnv1a_hex8(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{:08x}", (hash & 0xffff_ffff) as u32)
+}
+
+fn persist_art_cache(bytes: &[u8]) -> String {
+    let _ = fs::write(CACHE_FILE, bytes);
+    let tag = fnv1a_hex8(bytes);
+    let versioned = format!("/tmp/quickshell_media_art_{tag}.jpg");
+    if !Path::new(&versioned).exists() {
+        let _ = fs::write(&versioned, bytes);
+    }
+    versioned
+}
+
+fn fetch_art_data(art_url: &str) -> Option<(Vec<u8>, String)> {
     if art_url.is_empty() {
         return None;
     }
@@ -68,8 +87,8 @@ fn fetch_art_data(art_url: &str) -> Option<Vec<u8>> {
         {
             let mut bytes = Vec::new();
             if resp.into_reader().read_to_end(&mut bytes).is_ok() && !bytes.is_empty() {
-                let _ = fs::write(CACHE_FILE, &bytes);
-                return Some(bytes);
+                let cache_path = persist_art_cache(&bytes);
+                return Some((bytes, cache_path));
             }
         }
     } else {
@@ -81,7 +100,8 @@ fn fetch_art_data(art_url: &str) -> Option<Vec<u8>> {
 
         if Path::new(local_path).exists() {
             if let Ok(bytes) = fs::read(local_path) {
-                return Some(bytes);
+                let _ = fs::write(CACHE_FILE, &bytes);
+                return Some((bytes, local_path.to_string()));
             }
         }
     }
@@ -90,7 +110,7 @@ fn fetch_art_data(art_url: &str) -> Option<Vec<u8>> {
 }
 
 fn extract_vibrant_color(art_url: &str) -> Option<ColorResult> {
-    let data = fetch_art_data(art_url)?;
+    let (data, cache_file) = fetch_art_data(art_url)?;
 
     let img = image::load_from_memory(&data).ok()?;
     let resized = img.resize_exact(48, 48, image::imageops::FilterType::CatmullRom);
@@ -150,11 +170,6 @@ fn extract_vibrant_color(art_url: &str) -> Option<ColorResult> {
     }
 
     let hex_code = format!("#{:02x}{:02x}{:02x}", r, g, b);
-    let cache_file = if Path::new(CACHE_FILE).exists() {
-        CACHE_FILE.to_string()
-    } else {
-        String::new()
-    };
 
     Some(ColorResult {
         color: hex_code,

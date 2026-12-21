@@ -183,10 +183,12 @@ PanelWindow {
     function activateCurrentFloorItem() {
         if (activeFloor === 0) {
             if (settingIndex === 0) Theme.toggleFromWallpaper(WallpaperService.currentWallpaper);
-            else if (settingIndex === 1) WallpaperService.toggleGradient();
-            else if (settingIndex === 2) ShellState.toggleSkybox();
-            else if (settingIndex === 3) cycleFitMode();
-            else if (settingIndex === 4) WallpaperService.toggleParallax();
+            else if (settingIndex === 1) Theme.toggleFromMediaArt(MediaService.trackArtLocalPath);
+            else if (settingIndex === 2) WallpaperService.toggleMediaArtOverride();
+            else if (settingIndex === 3) WallpaperService.toggleGradient();
+            else if (settingIndex === 4) ShellState.toggleSkybox();
+            else if (settingIndex === 5) cycleFitMode();
+            else if (settingIndex === 6) WallpaperService.toggleParallax();
         } else if (activeFloor === 1) {
             const wps = WallpaperService.wallpapers || [];
             if (wps.length > 0 && wallpaperIndex >= 0 && wallpaperIndex < wps.length) {
@@ -220,7 +222,7 @@ PanelWindow {
 
     function moveHorizontal(delta) {
         if (activeFloor === 0) {
-            settingIndex = (settingIndex + delta + 5) % 5;
+            settingIndex = (settingIndex + delta + 7) % 7;
         } else if (activeFloor === 1) {
             const len = (WallpaperService.wallpapers || []).length;
             if (len > 0) wallpaperIndex = (wallpaperIndex + delta + len) % len;
@@ -343,24 +345,36 @@ PanelWindow {
                             },
                             {
                                 idx: 1,
+                                label: Theme.fromMediaArtActive ? "From Art: ON" : "From Art: OFF",
+                                active: Theme.fromMediaArtActive,
+                                accent: Theme.accentEmerald
+                            },
+                            {
+                                idx: 2,
+                                label: WallpaperService.mediaArtOverride ? "Art WP: ON" : "Art WP: OFF",
+                                active: WallpaperService.mediaArtOverride,
+                                accent: Theme.accentRose
+                            },
+                            {
+                                idx: 3,
                                 label: WallpaperService.mode === "gradient" ? "Gradient: ON" : "Gradient: OFF",
                                 active: WallpaperService.mode === "gradient",
                                 accent: Theme.accentCyan
                             },
                             {
-                                idx: 2,
+                                idx: 4,
                                 label: ShellState.skyboxEnabled ? "Skybox: ON" : "Skybox: OFF",
                                 active: ShellState.skyboxEnabled,
                                 accent: Theme.accentAmber
                             },
                             {
-                                idx: 3,
+                                idx: 5,
                                 label: `Fit: ${root.fitLabel(WallpaperService.fitMode)}`,
                                 active: true,
                                 accent: Theme.accentSky
                             },
                             {
-                                idx: 4,
+                                idx: 6,
                                 label: WallpaperService.parallaxEnabled ? "Parallax: ON" : "Parallax: OFF",
                                 active: WallpaperService.parallaxEnabled,
                                 accent: Theme.accentViolet
