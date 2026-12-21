@@ -1335,6 +1335,143 @@ fn apply_teams(theme_key: &str, p: &Palette) {
     }
 }
 
+fn blend_hex(a: &str, b: &str, t: f32) -> String {
+    let (ar, ag, ab) = parse_rgb_tuple(a, (99, 102, 241));
+    let (br, bg, bb) = parse_rgb_tuple(b, (255, 255, 255));
+    let mix = |x: u8, y: u8| -> u8 {
+        ((x as f32) * (1.0 - t) + (y as f32) * t).round().clamp(0.0, 255.0) as u8
+    };
+    format!("#{:02x}{:02x}{:02x}", mix(ar, br), mix(ag, bg), mix(ab, bb))
+}
+
+fn luminance(hex_code: &str) -> f32 {
+    let (r, g, b) = parse_rgb_tuple(hex_code, (15, 23, 42));
+    0.2126 * (r as f32) + 0.7152 * (g as f32) + 0.0722 * (b as f32)
+}
+
+fn build_spotifast_theme_json(p: &Palette) -> Value {
+    let is_light = luminance(&p.bg_base) > 128.0;
+    let base = if is_light { "light" } else { "dark" };
+
+    let accent = hex_lower6(&p.border_active, &p.accent_violet);
+    let accent_hex = format!("#{accent}");
+    let accent_hover = if is_light {
+        blend_hex(&accent_hex, "#000000", 0.14)
+    } else {
+        blend_hex(&accent_hex, "#ffffff", 0.16)
+    };
+    let on_accent = if luminance(&accent_hex) > 145.0 {
+        if is_light {
+            "#0b0f17".to_string()
+        } else {
+            format!("#{}", hex_lower6(&p.bg_base, "#0b0f17"))
+        }
+    } else {
+        "#f8fafc".to_string()
+    };
+
+    let bg_base = hex_lower6(&p.bg_base, "#090d14");
+    let overlay = format!("#{bg_base}b8");
+    let shadow = if is_light { "#00000028" } else { "#00000066" };
+    let tint = format!("#{accent}22");
+
+    json!({
+        "base": base,
+        "colors": {
+            "window": format!("#{bg_base}"),
+            "panel": format!("#{}", hex_lower6(&p.bg_surface, "#0f172a")),
+            "surface": format!("#{}", hex_lower6(&p.bg_card, "#131c2e")),
+            "surface_hover": format!("#{}", hex_lower6(&p.bg_hover, "#1e2b43")),
+            "surface_active": format!("#{}", hex_lower6(&p.bg_active, "#28395a")),
+            "outline": format!("#{}", hex_lower6(&p.border_dim, "#1e293b")),
+            "text": format!("#{}", hex_lower6(&p.text_primary, "#f8fafc")),
+            "secondary": format!("#{}", hex_lower6(&p.text_secondary, "#cbd5e1")),
+            "dim": format!("#{}", hex_lower6(&p.text_muted, "#94a3b8")),
+            "accent": accent_hex,
+            "accent_hover": accent_hover,
+            "on_accent": on_accent,
+            "danger": format!("#{}", hex_lower6(&p.accent_rose, "#fb7185")),
+            "warning": format!("#{}", hex_lower6(&p.accent_amber, "#fbbf24")),
+            "overlay": overlay,
+            "shadow": shadow,
+            "tint": tint
+        }
+    })
+}
+
+fn binary_exists(name: &str) -> bool {
+    env::var_os("PATH")
+        .map(|paths| {
+            env::split_paths(&paths).any(|dir| {
+                let candidate = dir.join(name);
+                if !candidate.is_file() {
+                    return false;
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::metadata(&candidate)
+                        .map(|m| m.permissions().mode() & 0o111 != 0)
+                        .unwrap_or(false)
+                }
+                #[cfg(not(unix))]
+                {
+                    true
+                }
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn apply_spotifast(p: &Palette, children: &mut Vec<Child>) {
+    if !binary_exists("spotifast") {
+        return;
+    }
+
+    let cfg_dir = PathBuf::from(home_dir()).join(".config/spotifast");
+    if !cfg_dir.exists() {
+        return;
+    }
+
+    let themes_dir = cfg_dir.join("themes");
+    if fs::create_dir_all(&themes_dir).is_err() {
+        return;
+    }
+
+    let theme_file = "Antigravity.json";
+    let theme_json = build_spotifast_theme_json(p);
+    if let Ok(s) = serde_json::to_string_pretty(&theme_json) {
+        let _ = fs::write(themes_dir.join(theme_file), s);
+    }
+
+    let settings_path = cfg_dir.join("settings.json");
+    if let Ok(raw) = fs::read_to_string(&settings_path) {
+        if let Ok(mut cfg) = serde_json::from_str::<Value>(&raw) {
+            if cfg.is_object() {
+                let needs_update = cfg
+                    .get("custom_theme")
+                    .and_then(|v| v.as_str())
+                    != Some(theme_file);
+                if needs_update {
+                    cfg["custom_theme"] = Value::String(theme_file.to_string());
+                    if let Ok(s) = serde_json::to_string_pretty(&cfg) {
+                        let _ = fs::write(&settings_path, s);
+                    }
+                }
+            }
+        }
+    }
+
+    if let Ok(child) = Command::new("spotifast")
+        .arg("reload-themes")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        children.push(child);
+    }
+}
+
 pub fn run_mode(args: &[String], default_mode: &str) {
     let mut mode = default_mode;
     let mut key_arg: Option<&str> = None;
@@ -1345,6 +1482,7 @@ pub fn run_mode(args: &[String], default_mode: &str) {
             "--zed-only" | "--zed" => mode = "zed",
             "--hyprland-only" | "--hyprland" => mode = "hyprland",
             "--teams-only" | "--teams" => mode = "teams",
+            "--spotifast-only" | "--spotifast" => mode = "spotifast",
             s if !s.starts_with('-') && key_arg.is_none() => key_arg = Some(s),
             _ => {}
         }
@@ -1359,12 +1497,14 @@ pub fn run_mode(args: &[String], default_mode: &str) {
         "zed" => apply_zed(&palette),
         "hyprland" => apply_hyprland(&palette, &mut children),
         "teams" => apply_teams(&theme_key, &palette),
+        "spotifast" => apply_spotifast(&palette, &mut children),
         _ => {
             apply_gtk_and_portals(&palette, &mut children);
             apply_hyprlock(&theme_key, &palette);
             apply_hyprland(&palette, &mut children);
             apply_zed(&palette);
             apply_teams(&theme_key, &palette);
+            apply_spotifast(&palette, &mut children);
         }
     }
 
@@ -1419,5 +1559,39 @@ mod tests {
         assert!(lua_out.contains("inactive_border = \"rgba(3c3836aa)\""));
         assert!(lua_out.contains("color = \"rgba(fabd2f44)\""));
         assert!(lua_out.contains("color_inactive = \"rgba(00000044)\""));
+    }
+
+    #[test]
+    fn spotifast_theme_json_matches_schema() {
+        let pal = resolve_palette("catppuccin");
+        let sf = build_spotifast_theme_json(&pal);
+        assert_eq!(sf["base"], "dark");
+        let colors = sf["colors"].as_object().unwrap();
+        for key in [
+            "window",
+            "panel",
+            "surface",
+            "surface_hover",
+            "surface_active",
+            "outline",
+            "text",
+            "secondary",
+            "dim",
+            "accent",
+            "accent_hover",
+            "on_accent",
+            "danger",
+            "warning",
+            "overlay",
+            "shadow",
+            "tint",
+        ] {
+            let val = colors[key].as_str().unwrap();
+            assert!(val.starts_with('#'), "{key} missing #: {val}");
+            assert!(
+                val.len() == 7 || val.len() == 9,
+                "{key} invalid hex len: {val}"
+            );
+        }
     }
 }
