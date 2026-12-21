@@ -10,7 +10,6 @@ import "../components"
 PanelWindow {
     id: controlCenterWindow
 
-    visible: ShellState.controlCenterOpen
     color: "transparent"
 
     anchors {
@@ -37,12 +36,56 @@ PanelWindow {
     readonly property color ccHover: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.16) : Theme.bgHover
     readonly property color ccBorder: lightBg ? Qt.rgba(0.06, 0.09, 0.16, 0.20) : Theme.borderDim
     function ccAccent(col) { return lightBg ? Qt.darker(col, 2.15) : col; }
+    // Smooth morph state — melts out of top-right ClockPill into full Control Center
+    property real morphProgress: 0.0
+    property bool keepMounted: false
+
+    visible: ShellState.controlCenterOpen || keepMounted
+
+    onActiveTabChanged: {}
     onVisibleChanged: {
         if (visible) {
             mainFlickable.contentY = 0;
             now = new Date();
             if (ShellState.controlCenterTab) {
                 activeTab = ShellState.controlCenterTab;
+            }
+        }
+    }
+
+    Connections {
+        target: ShellState
+        function onControlCenterOpenChanged() {
+            if (ShellState.controlCenterOpen) {
+                controlCenterWindow.keepMounted = true;
+                morphAnimClose.stop();
+                morphAnimOpen.restart();
+            } else {
+                morphAnimOpen.stop();
+                morphAnimClose.restart();
+            }
+        }
+    }
+
+    NumberAnimation {
+        id: morphAnimOpen
+        target: controlCenterWindow
+        property: "morphProgress"
+        to: 1.0
+        duration: 240
+        easing.type: Easing.OutCubic
+    }
+
+    NumberAnimation {
+        id: morphAnimClose
+        target: controlCenterWindow
+        property: "morphProgress"
+        to: 0.0
+        duration: 180
+        easing.type: Easing.InCubic
+        onFinished: {
+            if (!ShellState.controlCenterOpen) {
+                controlCenterWindow.keepMounted = false;
             }
         }
     }
@@ -55,20 +98,24 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.45
+            opacity: 0.45 * controlCenterWindow.morphProgress
         }
     }
 
-    // Dropdown Card anchored to top-right below the bar
+    // Dropdown Card sliding smoothly in from the right
     Rectangle {
         id: menuCard
-        width: 380
+        readonly property real targetW: 380
+        readonly property real targetH: Math.min(mainCol.implicitHeight + 36, controlCenterWindow.height - 76)
+        readonly property real p: controlCenterWindow.morphProgress
+        width: targetW
+        height: targetH
         anchors.top: parent.top
         anchors.topMargin: 56
         anchors.right: parent.right
-        anchors.rightMargin: 16
-        height: Math.min(mainCol.implicitHeight + 36, controlCenterWindow.height - 76)
+        anchors.rightMargin: 16 - (1.0 - p) * (targetW + 32)
         radius: Theme.cardRadius
+        opacity: Math.min(1.0, p * 1.4)
         clip: true
         color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
         border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
@@ -76,7 +123,7 @@ PanelWindow {
 
         LiquidGlassSurface {
             id: panelGlass
-            radius: Theme.cardRadius
+            radius: menuCard.radius
             visible: ShellState.glassEnabled
             popupSurface: true
             textProtection: true

@@ -199,7 +199,7 @@ hl.window_rule({
 -- Quickshell Compositor Blur Rules (Panels, Dialogs & Modals only; TopBar & OSD remain pure transparent)
 hl.layer_rule({
     blur = true,
-    match = { namespace = "quickshell:(session|antigravity:hud|clipboard|wallpapertheme|displaysettings|shortcuts|docker|runner|quake|windowswitcher|whatsapp|systemmonitor|controlcenter|omnibar|notifications)" }
+    match = { namespace = "quickshell:(session|antigravity:hud|clipboard|wallpapertheme|displaysettings|shortcuts|docker|runner|quake|filemanager|windowswitcher|whatsapp|systemmonitor|controlcenter|omnibar|notifications)" }
 })
 
 ---------------------
@@ -211,7 +211,7 @@ local mainMod = "SUPER"
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + grave", hl.dsp.exec_cmd("~/.config/hypr/scripts/scratchpad.sh"))
-hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("nautilus"))
+hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("qs -c antigravity ipc call fileManager toggle"))
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("google-chrome || brave-browser || chromium"))
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("kitty -e btop"))
 

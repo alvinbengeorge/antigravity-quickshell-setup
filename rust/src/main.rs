@@ -119,6 +119,10 @@ fn main() {
             tools::file_search::run(&raw_args[1..]);
             return;
         }
+        "file_manager" => {
+            tools::file_manager::run(&raw_args[1..]);
+            return;
+        }
         "calendar_events" | "get_calendar_events" | "calendar" | "agenda" => {
             tools::calendar_events::run(&raw_args[1..]);
             return;
@@ -209,6 +213,9 @@ fn main() {
         }
         "file_search" | "find" | "files" | "file-search" | "file" => {
             tools::file_search::run(rest);
+        }
+        "file_manager" | "file-manager" | "fm" => {
+            tools::file_manager::run(rest);
         }
         "calendar_events" | "calendar" | "agenda" | "events" => {
             tools::calendar_events::run(rest);

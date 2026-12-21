@@ -53,6 +53,7 @@ Singleton {
     property var ramHistory: []
     property var swapHistory: []
     property var netHistory: []
+    property var gpu0History: []
     readonly property int maxHistory: 32
 
     property var inspectedProcess: ({})
@@ -99,6 +100,10 @@ Singleton {
                         root.topByMem = data.top_by_mem ?? [];
                         root.topByCpu = data.top_by_cpu ?? [];
                         root.topBySwap = data.top_by_swap ?? [];
+
+                        const nextGpu = root.gpu0History.slice(-(root.maxHistory - 1));
+                        nextGpu.push(Math.max(0, Number(SystemStats.gpu0Percent || 0)));
+                        root.gpu0History = nextGpu;
 
                         const now = new Date();
                         const h = String(now.getHours()).padStart(2, '0');

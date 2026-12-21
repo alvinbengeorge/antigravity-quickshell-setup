@@ -73,6 +73,7 @@ ShellRoot {
     WorkspacePreview {}
     RadialPieMenu {}
     QuakeDrawer {}
+    FileManager {}
 
     // Multi-screen On-Screen Display (OSD) Pill
     Variants {

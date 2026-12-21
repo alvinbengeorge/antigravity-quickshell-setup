@@ -25,7 +25,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.systemMonitorOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    // Top curved-arc metric index: 0 = CPU, 1 = RAM, 2 = SWAP, 3 = NET
+    // Top curved-arc metric index: 0 = CPU, 1 = RAM, 2 = SWAP, 3 = NET, 4 = GPU0
     property int metricIndex: 1
     // "metric" = show live graph for active top-arc metric; "process" = show full details of selected process
     property string rightMode: "metric"
@@ -37,10 +37,11 @@ PanelWindow {
         { id: "cpu",  label: "CPU",  title: "CPU Usage",    icon: "cpu",        accent: Theme.accentEmerald },
         { id: "ram",  label: "RAM",  title: "Memory (RAM)", icon: "layers",     accent: Theme.accentSky },
         { id: "swap", label: "SWAP", title: "Swap Disk",    icon: "hard-drive", accent: Theme.accentAmber },
-        { id: "net",  label: "NET",  title: "Network I/O",  icon: "wifi",       accent: Theme.accentCyan }
+        { id: "net",  label: "NET",  title: "Network I/O",  icon: "wifi",       accent: Theme.accentCyan },
+        { id: "gpu0", label: "GPU0", title: "GPU0 Usage",   icon: "sparkles",   accent: Theme.accentViolet }
     ]
 
-    readonly property var activeMetric: metricsModel[Math.max(0, Math.min(3, metricIndex))]
+    readonly property var activeMetric: metricsModel[Math.max(0, Math.min(metricsModel.length - 1, metricIndex))]
     readonly property string activeTab: activeMetric.id
 
     readonly property var filteredItems: {
@@ -68,14 +69,14 @@ PanelWindow {
     }
 
     function selectMetric(idx) {
-        metricIndex = Math.max(0, Math.min(3, idx));
+        metricIndex = Math.max(0, Math.min(metricsModel.length - 1, idx));
         rightMode = "metric";
         selectedProcessIndex = -1;
         confirmKillPid = "";
     }
 
     function moveMetric(delta) {
-        selectMetric((metricIndex + delta + 4) % 4);
+        selectMetric((metricIndex + delta + metricsModel.length) % metricsModel.length);
     }
 
     function selectProcess(idx) {
@@ -249,15 +250,27 @@ PanelWindow {
         MouseArea { anchors.fill: parent }
 
         Rectangle {
+            id: headerPillCard
             anchors.fill: parent
             radius: 26
+            readonly property bool hdrLight: smGlass.effectiveLightBackdrop
+            readonly property color hdrText: hdrLight ? "#0F172A" : Theme.textPrimary
+            readonly property color hdrSub: hdrLight ? "#1E293B" : Theme.textSecondary
+            readonly property color hdrMuted: hdrLight ? "#334155" : Theme.textMuted
+            readonly property color hdrBorder: hdrLight ? Qt.rgba(0.06, 0.09, 0.16, 0.24) : Theme.borderDim
+            readonly property color hdrChipBg: hdrLight ? Qt.rgba(0.06, 0.09, 0.16, 0.08) : Qt.rgba(1, 1, 1, 0.05)
+            readonly property color hdrHover: hdrLight ? Qt.rgba(0.06, 0.09, 0.16, 0.15) : Theme.bgHover
+            function hdrAccent(c) { return hdrLight ? Qt.darker(c, 2.2) : c; }
+
             color: ShellState.glassEnabled ? "transparent" : Theme.bgModal
             border.color: ShellState.glassEnabled ? "transparent" : Theme.borderGlow
             border.width: ShellState.glassEnabled ? 0 : 1
 
             LiquidGlassSurface {
+                id: smGlass
                 radius: 26
                 visible: ShellState.glassEnabled
+                textProtection: true
                 accentColor: monitorWindow.activeMetric.accent
                 showShadow: true
             }
@@ -278,7 +291,7 @@ PanelWindow {
                     Icon {
                         name: "activity"
                         size: 17
-                        color: monitorWindow.activeMetric.accent
+                        color: headerPillCard.hdrAccent(monitorWindow.activeMetric.accent)
                     }
 
                     TextInput {
@@ -286,7 +299,7 @@ PanelWindow {
                         Layout.fillWidth: true
                         font.family: Theme.fontFamily
                         font.pixelSize: 15
-                        color: Theme.textPrimary
+                        color: headerPillCard.hdrText
                         clip: true
                         selectByMouse: true
 
@@ -348,7 +361,7 @@ PanelWindow {
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: Theme.textSecondary
+                                color: headerPillCard.hdrSub
                             }
                         }
                     }
@@ -356,7 +369,7 @@ PanelWindow {
                     Icon {
                         name: "x"
                         size: 14
-                        color: Theme.textMuted
+                        color: headerPillCard.hdrMuted
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
@@ -373,7 +386,7 @@ PanelWindow {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    // CPU / RAM / SWAP quick chips + btop + Drop Caches
+                    // CPU / RAM / SWAP / NET / GPU0 quick chips + btop + Drop Caches
                     Repeater {
                         model: monitorWindow.metricsModel
                         delegate: Rectangle {
@@ -384,22 +397,22 @@ PanelWindow {
                             radius: 12
                             implicitWidth: chipRow.implicitWidth + 16
                             color: active
-                                ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, 0.22)
-                                : (chipMouse.containsMouse ? Theme.bgHover : Qt.rgba(1, 1, 1, 0.05))
-                            border.color: active ? modelData.accent : Theme.borderDim
+                                ? Qt.rgba(modelData.accent.r, modelData.accent.g, modelData.accent.b, headerPillCard.hdrLight ? 0.24 : 0.22)
+                                : (chipMouse.containsMouse ? headerPillCard.hdrHover : headerPillCard.hdrChipBg)
+                            border.color: active ? headerPillCard.hdrAccent(modelData.accent) : headerPillCard.hdrBorder
                             border.width: 1
 
                             RowLayout {
                                 id: chipRow
                                 anchors.centerIn: parent
                                 spacing: 5
-                                Icon { name: modelData.icon; size: 11; color: modelData.accent }
+                                Icon { name: modelData.icon; size: 11; color: headerPillCard.hdrAccent(modelData.accent) }
                                 Text {
                                     text: modelData.label
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
                                     font.bold: active
-                                    color: active ? modelData.accent : Theme.textSecondary
+                                    color: active ? headerPillCard.hdrAccent(modelData.accent) : headerPillCard.hdrSub
                                 }
                             }
 
@@ -420,7 +433,7 @@ PanelWindow {
                         visible: (SystemMonitorService.ram.used_percent || 0) >= 85 || (SystemMonitorService.swap.used_percent || 0) >= 60
                         implicitWidth: pressureTxt.implicitWidth + 14
                         color: Qt.rgba(Theme.accentRose.r, Theme.accentRose.g, Theme.accentRose.b, 0.20)
-                        border.color: Theme.accentRose
+                        border.color: headerPillCard.hdrAccent(Theme.accentRose)
                         border.width: 1
 
                         Text {
@@ -430,7 +443,7 @@ PanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                             font.bold: true
-                            color: Theme.accentRose
+                            color: headerPillCard.hdrAccent(Theme.accentRose)
                         }
                     }
 
@@ -441,16 +454,16 @@ PanelWindow {
                         height: 24
                         radius: 12
                         implicitWidth: dcRow.implicitWidth + 14
-                        color: dcMouse.containsMouse ? Theme.bgHover : Qt.rgba(1, 1, 1, 0.05)
-                        border.color: Theme.borderDim
+                        color: dcMouse.containsMouse ? headerPillCard.hdrHover : headerPillCard.hdrChipBg
+                        border.color: headerPillCard.hdrBorder
                         border.width: 1
 
                         RowLayout {
                             id: dcRow
                             anchors.centerIn: parent
                             spacing: 5
-                            Icon { name: "trash-2"; size: 11; color: Theme.accentAmber }
-                            Text { text: "Drop Caches"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textSecondary }
+                            Icon { name: "trash-2"; size: 11; color: headerPillCard.hdrAccent(Theme.accentAmber) }
+                            Text { text: "Drop Caches"; font.family: Theme.fontMono; font.pixelSize: 10; color: headerPillCard.hdrSub }
                         }
 
                         MouseArea {
@@ -467,16 +480,16 @@ PanelWindow {
                         height: 24
                         radius: 12
                         implicitWidth: btopRow.implicitWidth + 14
-                        color: btopMouse.containsMouse ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.22) : Qt.rgba(1, 1, 1, 0.05)
-                        border.color: btopMouse.containsMouse ? Theme.accentViolet : Theme.borderDim
+                        color: btopMouse.containsMouse ? Qt.rgba(Theme.accentViolet.r, Theme.accentViolet.g, Theme.accentViolet.b, 0.22) : headerPillCard.hdrChipBg
+                        border.color: btopMouse.containsMouse ? headerPillCard.hdrAccent(Theme.accentViolet) : headerPillCard.hdrBorder
                         border.width: 1
 
                         RowLayout {
                             id: btopRow
                             anchors.centerIn: parent
                             spacing: 5
-                            Icon { name: "terminal"; size: 11; color: Theme.accentViolet }
-                            Text { text: "btop"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary }
+                            Icon { name: "terminal"; size: 11; color: headerPillCard.hdrAccent(Theme.accentViolet) }
+                            Text { text: "btop"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: headerPillCard.hdrText }
                         }
 
                         MouseArea {
@@ -544,6 +557,7 @@ PanelWindow {
                             if (modelData.id === "cpu") return `${(SystemMonitorService.cpu.percent || 0).toFixed(1)}%`;
                             if (modelData.id === "swap") return `${SystemMonitorService.swap.used_percent || 0}%`;
                             if (modelData.id === "net") return SystemMonitorService.net.down_str || "0 B/s";
+                            if (modelData.id === "gpu0") return SystemStats.gpu0Percent >= 0 ? `${SystemStats.gpu0Percent}%` : "N/A";
                             return `${SystemMonitorService.ram.used_percent || 0}%`;
                         }
 
@@ -551,6 +565,7 @@ PanelWindow {
                             if (modelData.id === "cpu") return `${SystemMonitorService.cpu.cores} Cores • Load ${SystemMonitorService.cpu.load_1 || 0}`;
                             if (modelData.id === "swap") return `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(1)} GB / ${((SystemMonitorService.swap.total_mb || 0) / 1024).toFixed(0)} GB`;
                             if (modelData.id === "net") return `${SystemMonitorService.net.iface || "--"} • ↑ ${SystemMonitorService.net.up_str || "0 B/s"}`;
+                            if (modelData.id === "gpu0") return `${SystemStats.gpu0Mhz || 0} MHz • CPU ${SystemStats.cpuTemp || 0}°C`;
                             return `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(1)} GB / ${((SystemMonitorService.ram.total_mb || 0) / 1024).toFixed(1)} GB`;
                         }
 
@@ -831,7 +846,9 @@ PanelWindow {
                                     ? `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(2)} GB free`
                                     : (monitorWindow.activeTab === "net"
                                         ? `${SystemMonitorService.net.iface || "--"} • IP ${SystemMonitorService.net.ip || "--"} • ↑ ${SystemMonitorService.net.up_str || "0 B/s"}`
-                                        : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB cached • ${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB avail`))
+                                        : (monitorWindow.activeTab === "gpu0"
+                                            ? `Primary GPU (GPU0) • ${SystemStats.gpu0Mhz || 0} MHz • CPU Temp ${SystemStats.cpuTemp || 0}°C`
+                                            : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB used • ${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB cached • ${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB avail`)))
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             color: Theme.textMuted
@@ -845,7 +862,9 @@ PanelWindow {
                                 ? `${SystemMonitorService.swap.used_percent || 0}%`
                                 : (monitorWindow.activeTab === "net"
                                     ? (SystemMonitorService.net.down_str || "0 B/s")
-                                    : `${SystemMonitorService.ram.used_percent || 0}%`))
+                                    : (monitorWindow.activeTab === "gpu0"
+                                        ? (SystemStats.gpu0Percent >= 0 ? `${SystemStats.gpu0Percent}%` : "N/A")
+                                        : `${SystemMonitorService.ram.used_percent || 0}%`)))
                         font.family: Theme.fontMono
                         font.pixelSize: monitorWindow.activeTab === "net" ? 24 : 32
                         font.bold: true
@@ -870,7 +889,9 @@ PanelWindow {
                             ? SystemMonitorService.cpuHistory
                             : (monitorWindow.activeTab === "swap"
                                 ? SystemMonitorService.swapHistory
-                                : (monitorWindow.activeTab === "net" ? SystemMonitorService.netHistory : SystemMonitorService.ramHistory))
+                                : (monitorWindow.activeTab === "net"
+                                    ? SystemMonitorService.netHistory
+                                    : (monitorWindow.activeTab === "gpu0" ? SystemMonitorService.gpu0History : SystemMonitorService.ramHistory)))
                     }
                 }
 
@@ -885,7 +906,7 @@ PanelWindow {
                             anchors.centerIn: parent; spacing: 3
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: monitorWindow.activeTab === "cpu" ? "LOAD 1M" : (monitorWindow.activeTab === "swap" ? "SWAP USED" : (monitorWindow.activeTab === "net" ? "DOWNLOAD" : "ACTIVE RAM"))
+                                text: monitorWindow.activeTab === "cpu" ? "LOAD 1M" : (monitorWindow.activeTab === "swap" ? "SWAP USED" : (monitorWindow.activeTab === "net" ? "DOWNLOAD" : (monitorWindow.activeTab === "gpu0" ? "GPU0 FREQ" : "ACTIVE RAM")))
                                 font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
                             }
                             Text {
@@ -896,7 +917,9 @@ PanelWindow {
                                         ? `${((SystemMonitorService.swap.used_mb || 0) / 1024).toFixed(2)} GB`
                                         : (monitorWindow.activeTab === "net"
                                             ? (SystemMonitorService.net.down_str || "0 B/s")
-                                            : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB`))
+                                            : (monitorWindow.activeTab === "gpu0"
+                                                ? `${SystemStats.gpu0Mhz || 0} MHz`
+                                                : `${((SystemMonitorService.ram.used_mb || 0) / 1024).toFixed(2)} GB`)))
                                 font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
                             }
                         }
@@ -909,7 +932,7 @@ PanelWindow {
                             anchors.centerIn: parent; spacing: 3
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: monitorWindow.activeTab === "cpu" ? "LOAD 5M" : (monitorWindow.activeTab === "swap" ? "SWAP FREE" : (monitorWindow.activeTab === "net" ? "UPLOAD" : "CACHED"))
+                                text: monitorWindow.activeTab === "cpu" ? "LOAD 5M" : (monitorWindow.activeTab === "swap" ? "SWAP FREE" : (monitorWindow.activeTab === "net" ? "UPLOAD" : (monitorWindow.activeTab === "gpu0" ? "CPU TEMP" : "CACHED")))
                                 font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
                             }
                             Text {
@@ -920,7 +943,9 @@ PanelWindow {
                                         ? `${((SystemMonitorService.swap.free_mb || 0) / 1024).toFixed(2)} GB`
                                         : (monitorWindow.activeTab === "net"
                                             ? (SystemMonitorService.net.up_str || "0 B/s")
-                                            : `${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB`))
+                                            : (monitorWindow.activeTab === "gpu0"
+                                                ? `${SystemStats.cpuTemp || 0}°C`
+                                                : `${((SystemMonitorService.ram.cached_mb || 0) / 1024).toFixed(2)} GB`)))
                                 font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
                             }
                         }
@@ -933,7 +958,7 @@ PanelWindow {
                             anchors.centerIn: parent; spacing: 3
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: monitorWindow.activeTab === "cpu" ? "CORES" : (monitorWindow.activeTab === "swap" ? "PRESSURE" : (monitorWindow.activeTab === "net" ? "TOTAL RX / TX" : "AVAILABLE"))
+                                text: monitorWindow.activeTab === "cpu" ? "CORES" : (monitorWindow.activeTab === "swap" ? "PRESSURE" : (monitorWindow.activeTab === "net" ? "TOTAL RX / TX" : (monitorWindow.activeTab === "gpu0" ? "STATUS" : "AVAILABLE")))
                                 font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textMuted
                             }
                             Text {
@@ -944,7 +969,9 @@ PanelWindow {
                                         ? ((SystemMonitorService.swap.used_percent || 0) > 60 ? "HIGH" : "NORMAL")
                                         : (monitorWindow.activeTab === "net"
                                             ? `${SystemMonitorService.net.rx_total || "0 MB"} / ${SystemMonitorService.net.tx_total || "0 MB"}`
-                                            : `${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB`))
+                                            : (monitorWindow.activeTab === "gpu0"
+                                                ? (SystemStats.gpu0Percent >= 0 ? "ACTIVE" : "UNAVAILABLE")
+                                                : `${((SystemMonitorService.ram.avail_mb || 0) / 1024).toFixed(2)} GB`)))
                                 font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true
                                 color: monitorWindow.activeTab === "swap" && (SystemMonitorService.swap.used_percent || 0) > 60 ? Theme.accentRose : Theme.accentEmerald
                             }

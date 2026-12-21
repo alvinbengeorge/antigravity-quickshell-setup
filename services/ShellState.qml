@@ -22,6 +22,7 @@ Singleton {
     property bool dockerOpen: false
     property bool runnerOpen: false
     property bool quakeOpen: false
+    property bool fileManagerOpen: false
     property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
     property bool teamsOpen: false
@@ -507,6 +508,7 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
+        root.fileManagerOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             DockerService.refresh();
@@ -540,6 +542,7 @@ Singleton {
             root.dockerOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
+        root.fileManagerOpen = false;
         root.workflowsOpen = false;
             root.teamsOpen = false;
             WindowService.refresh();
@@ -558,6 +561,7 @@ Singleton {
             root.dockerOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
+        root.fileManagerOpen = false;
             root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.systemMonitorOpen = false;
@@ -587,6 +591,7 @@ Singleton {
         root.dockerOpen = false;
         root.runnerOpen = false;
         root.quakeOpen = false;
+        root.fileManagerOpen = false;
         root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
         root.teamsOpen = false;
@@ -607,6 +612,12 @@ Singleton {
         const next = !root.quakeOpen;
         if (next) root.closeAll();
         root.quakeOpen = next;
+    }
+
+    function toggleFileManager() {
+        const next = !root.fileManagerOpen;
+        if (next) root.closeAll();
+        root.fileManagerOpen = next;
     }
 
     function toggleShortcuts() {
@@ -634,6 +645,7 @@ Singleton {
             root.dockerOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
+        root.fileManagerOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.teamsOpen = false;
@@ -855,6 +867,14 @@ Singleton {
         function toggle(): void { root.toggleQuake(); }
         function show(): void { root.closeAll(); root.quakeOpen = true; }
         function hide(): void { root.quakeOpen = false; }
+    }
+
+    IpcHandler {
+        target: "fileManager"
+        function toggle(): void { root.toggleFileManager(); }
+        function show(): void { root.closeAll(); root.fileManagerOpen = true; }
+        function hide(): void { root.fileManagerOpen = false; }
+        function open(dir: string): void { root.closeAll(); FileManagerService.navigate(dir); root.fileManagerOpen = true; }
     }
 
     IpcHandler {

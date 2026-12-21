@@ -160,11 +160,20 @@ qs -c antigravity ipc call docker toggle                # Toggle Docker Containe
 qs -c antigravity ipc call runner toggle                # Toggle Task Runner Modal (Super + R)
 qs -c antigravity ipc call windowSwitcher toggle        # Toggle Mission Control Window Switcher (Super + Tab)
 qs -c antigravity ipc call systemMonitor toggle         # Toggle System Resource Monitor (Super + Shift + M)
-qs -c antigravity ipc call controlCenter toggle         # Toggle Control Center Panel
+qs -c antigravity ipc call fileManager toggle           # Toggle Left-Side File Manager Drawer (Super + E)
+qs -c antigravity ipc call fileManager open <dir>       # Open File Manager at specific directory
+qs -c antigravity ipc call quake toggle                 # Toggle Quick Shell / Quake Drop-Down Drawer
+qs -c antigravity ipc call focus toggle                 # Toggle Focus / Pomodoro Timer Widget
+qs -c antigravity ipc call focus start <minutes>        # Start timed Focus session (Auto-DND sync)
+qs -c antigravity ipc call visualizer toggle            # Toggle bottom audio edge-glow shader
+qs -c antigravity ipc call controlCenter toggle         # Toggle Control Center Panel (slides in from right)
 qs -c antigravity ipc call media toggle                 # Toggle Media Player Dropdown
 qs -c antigravity ipc call pullRequests toggle          # Toggle GitHub Pull Requests Desktop Widget
 qs -c antigravity ipc call jira toggle                  # Toggle Jira Issues Desktop Widget
-qs -c antigravity ipc call whatsapp toggle              # Toggle WhatsApp Messenger Panel
+qs -c antigravity ipc call habits toggle                # Toggle Daily Habits Desktop Widget
+qs -c antigravity ipc call hackerNews toggle            # Toggle Hacker News Desktop Widget
+qs -c antigravity ipc call teams toggle                 # Toggle Native Microsoft Teams Panel
+qs -c antigravity ipc call glass style <mode>           # Set surface style: plastic | appleGlass | material
 qs -c antigravity ipc call liteMode toggle              # Toggle Lite / Battery Saver Mode (Super + Shift + L)
 
 # Wallpaper, Gradient & Theme Controls
@@ -174,8 +183,8 @@ qs -c antigravity ipc call theme fromWallpaperToggle   # Toggle Live "From Wallp
 qs -c antigravity ipc call wallpaper next              # Switch to next wallpaper in ~/Pictures/Wallpapers
 qs -c antigravity ipc call wallpaper prev              # Switch to previous wallpaper
 qs -c antigravity ipc call wallpaper toggleParallax    # Toggle 3D multi-layer workspace/cursor parallax
-qs -c antigravity ipc call wallpaper cycleTransition   # Cycle GLSL transition (ripple/wipe/zoom/burn/fade)
-qs -c antigravity ipc call wallpaper transition <type> # Set transition (ripple, wipe, zoom, burn, fade)
+qs -c antigravity ipc call wallpaper cycleTransition   # Cycle GLSL transition (ink/ripple/wipe/zoom/burn/fade)
+qs -c antigravity ipc call wallpaper transition <type> # Set transition (ink, ripple, wipe, zoom, burn, fade)
 qs -c antigravity ipc call wallpaper cycleAutoSwitch   # Cycle auto-switch interval (OFF/30s/1m/5m/10m/15m)
 qs -c antigravity ipc call wallpaper autoSwitch <sec>  # Set auto-switch seconds (0, 30, 60, 300, 600, 900)
 qs -c antigravity ipc call theme set <themeKey>        # Set theme (e.g. deepspace, catppuccin, tokyonight)
@@ -212,14 +221,24 @@ qs -c antigravity ipc call theme set <themeKey>        # Set theme (e.g. deepspa
 - **Toggle & Persistence**: `Parallax: ON / OFF` pill in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper toggleParallax` (auto-paused in `Lite Mode`, persisted in `~/.local/state/quickshell/user/antigravity-wallpaper.json`).
 
 ### 6. GLSL Wallpaper Transitions (`desktop/wallpaper_transition.frag` → `.qsb`)
-- **5 GPU Modes**: `ripple` (radial wave + UV refraction), `wipe` (diagonal soft sweep), `zoom` (radial zoom-blur), `burn` (FBM noise dissolve with ember edge), and `fade`.
+- **6 GPU Modes**: `ink` (domain-warped FBM liquid ink bleed + wet rim pooling), `ripple` (radial wave + UV refraction), `wipe` (diagonal soft sweep), `zoom` (radial zoom-blur), `burn` (FBM noise dissolve with ember edge), and `fade`.
 - **Zero Idle Cost**: Waits for `Image.Ready` before running the 900ms `ShaderEffect` pass and hides the shader when idle (instant swap in `Lite Mode`).
-- **Controls**: `FX: <Mode>` pill in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper transition <ripple|wipe|zoom|burn|fade>` (compiled with `qsb-qt6 --glsl "100es,120,150" --hlsl 50 --msl 12`).
+- **Controls**: Dedicated **FX** carousel floor in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper transition <ink|ripple|wipe|zoom|burn|fade>` (compiled with `qsb-qt6 --glsl "100es,120,150" --hlsl 50 --msl 12`).
 
-### 7. Automatic Wallpaper Cycling (`services/WallpaperService.qml`)
-- **Intervals**: `OFF` (`0`), `30s`, `1m` (`60`), `5m` (`300`), `10m` (`600`), `15m` (`900`), persisted in `antigravity-wallpaper.json`.
-- **Behavior**: `autoSwitchTimer` advances via `nextWallpaper()` using the active GLSL transition and restarts its countdown on manual switches.
-- **Controls**: `Auto: <Interval>` pill in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper autoSwitch <0|30|60|300|600|900>`.
+### 7. Automatic Wallpaper Cycling & 8-Floor Studio (`services/WallpaperService.qml`, `panels/WallpaperThemeDialog.qml`)
+- **8 Floors**: Top Settings Pill Bar (`From WP`, `Gradient`, `Skybox`, `Fit`, `Parallax`), **Wallpapers**, **Themes**, **Shaders**, **Styles** (`Flat`/`Plastic`/`Glass`/`Material`), **Fonts** (`Cupertino`/`Nordic`/`Material`), **FX**, and **Auto Switch** (`OFF`, `30s`, `1m`, `5m`, `10m`, `15m`).
+- **Flicker-Free Repeater Rule**: Always keep outer `Repeater` models strictly static and bind reactive indices/active IDs as `readonly property` expressions inside delegates.
+- **Controls**: `Auto Switch` floor in <kbd>SUPER</kbd> + <kbd>W</kbd> or `qs -c antigravity ipc call wallpaper autoSwitch <0|30|60|300|600|900>`.
+
+### 8. Native File Manager, Quick Shell, Audio Glow & 4 Surface Modes
+- **File Manager (`panels/FileManager.qml`, `services/FileManagerService.qml`, `rust/src/tools/file_manager.rs`)**:
+  - Left-side slide-in drawer bound to <kbd>SUPER</kbd> + <kbd>E</kbd> (symlink `bin/file_manager -> agy-tools`).
+  - Subcommands: `list` (with `--hidden`, `--sort name|size|mtime`, full `GitSummary` + per-file/folder rolled-up `git_add`/`git_del` from `git diff --numstat HEAD`), `preview` (image / text 24 KB / binary / dir), `diff` (`git diff HEAD`), `mkdir`, `rename`, `copy`, `move`, `trash` (`gio trash`), `open` (`xdg-open`).
+  - **QML Signal Ordering Rule**: Always trigger preview refreshes from `onSelectedItemChanged` (never `onSelectedIndexChanged`), because `readonly property var selectedItem` updates after `selectedIndex` signals.
+- **Quick Shell Drawer (`panels/QuakeDrawer.qml`)**: Top drop-down overlay using sentinel `__QS_CWD_MARKER__` so chained `cd && ...` commands output cleanly while syncing `cwd`.
+- **Bottom Audio Edge Glow (`desktop/audio_edge_glow.frag` → `.qsb`, `desktop/DesktopVisualizer.qml`)**: Click-through bottom-edge theme-aware ribbon driven by `bin/audio_beat_tracker` (32-band Rust FFT + `b0..b3`). Note: do a full `pkill -x quickshell; qs -c antigravity -d` after recompiling `.qsb` shaders to flush Qt6's shader cache.
+- **CPU / Temp / `GPU0` Pill & Monitor (`bar/SystemPill.qml`, `panels/SystemMonitor.qml`, `rust/src/tools/fast_system_stats.rs`)**: Reports `cpu_temp` (`coretemp`/`k10temp`/`zenpower`/`acpitz`) and `gpu0_percent`/`gpu0_mhz` (AMD `gpu_busy_percent` or Intel `i915`/`xe`). Keep light-backdrop adaptive tokens scoped to the exact frosted surface (e.g., `headerPillCard` in `SystemMonitor.qml`) so dark scrims aren't accidentally painted with dark text.
+- **Material 3 Expressive (`components/MaterialShape.qml`)**: Pixel geometric shapes (`cookie12`, `cookie8`, `cookie6`, `clover`, `squircle`) gated strictly on `ShellState.materialEnabled`.
 
 ---
 

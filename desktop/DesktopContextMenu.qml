@@ -222,6 +222,7 @@ PanelWindow {
             Repeater {
                 model: [
                     { id: "wp",       label: "Wallpaper & Theme",      icon: "palette",       badge: "" },
+                    { id: "fm",       label: "File Manager",           icon: "folder",        badge: "" },
                     { id: "quake",    label: "Quick Shell Drawer",     icon: "terminal",      badge: "" },
                     { id: "nextWp",   label: "Next Wallpaper",         icon: "chevron-right", badge: "" },
                     { id: "parallax",   label: "3D Parallax",            icon: "layers",        badge: WallpaperService.parallaxEnabled ? "ON" : "OFF" },
@@ -279,6 +280,9 @@ PanelWindow {
                             if (modelData.id === "wp") {
                                 ShellState.closeDesktopMenu();
                                 ShellState.toggleWallpaperThemeDialog();
+                            } else if (modelData.id === "fm") {
+                                ShellState.closeDesktopMenu();
+                                ShellState.toggleFileManager();
                             } else if (modelData.id === "quake") {
                                 ShellState.closeDesktopMenu();
                                 ShellState.toggleQuake();

@@ -40,8 +40,21 @@ A high-performance, modern desktop shell built with **[Quickshell](https://quick
     - **Night Light**: Warm eye-care color temperature (~3200K).
     - **Vibrance**: Saturation and dynamic range boost.
     - **Grayscale**: High-contrast monochromatic black & white.
-- **🎛 Control Center & Overlays**:
-  - System monitor (CPU, RAM, swap, top processes), visual clipboard manager, application launcher, task runner, and mobile remote control companion.
+- **🎛 Control Center, File Manager & Overlays**:
+  - **Native QML + Rust File Manager (`Super + E`)**: Left-side slide-in drawer (`bin/file_manager` in `agy-tools`) with List/Grid switch, bookmarks, live filter, inline QuickLook side-by-side preview (images, code/text, folders), safe trash/rename/mkdir/copy/cut/paste, **Set as Wallpaper**, **Open in Kitty**, and **full Git telemetry** (branch, ahead/behind, repo-wide & per-file `+added/-deleted` diff line counts, staged/modified/untracked badges, last commit, and inline `git diff` viewer).
+  - **Quick Shell / Quake Drawer (`ipc call quake toggle`)**: Slide-down terminal overlay with persistent `cwd` (supports chained `cd && ...`), command history, exit code & duration pill, copy/clear/cancel, and Hyprland blur.
+  - **System Monitor (`Super + Shift + M`)**: Curved-arc monitor with live graphs for **CPU**, **RAM**, **SWAP**, **NET**, and **`GPU0`** (Intel/AMD frequency & utilization), plus `/proc` process inspector.
+  - **Native Rust Microsoft Teams Client**: Replaces WhatsApp/OpenWA with a `teams_client` Rust backend, `TeamsPill`, and `TeamsPanel` featuring CDP token renewal and threaded chat replies.
+  - **Shortcut-Only Radial Pie Menu (`Super + G`)**: 8-slice quick wheel focused strictly on keyboard-shortcut panels (`DISPLAY`, `TASKS`, `WORKFLOWS`, `CLIPBOARD`, `SHORTCUTS`, `WINDOWS`, `SHELL`, `WALLPAPER`).
+  - **Control Center (Slide-in from Right)**: Connectivity, audio/brightness sliders, power profiles, theme/font/surface switchers, and grouped/collapsible notifications with mute & actions.
+- **🎨 4 Surface Modes & Material 3 Expressive**:
+  - Switch live between **Flat**, **Plastic**, **Glass** (Snell refraction + dispersion + adaptive light-backdrop contrast), and **Material** (M3 tonal container ladder + Pixel scalloped `MaterialShape` silhouettes in clock, timer, toggles, and headers).
+- **🖥 Interactive Desktop Widgets & Shaders**:
+  - Right-click the desktop to toggle **Clock & Calendar**, **Antigravity Quota**, **Pull Requests**, **Jira Issues**, **Daily Habits**, **Hacker News**, **Focus Timer** (with Auto-DND sync & Top Bar countdown chip), and **Audio Visualizer**, plus **Lock Widgets**, **3D Parallax**, **Atmosphere FX** (`aurora`, `rain`, `motes`), and magnetic snap alignment guides.
+  - **Wallpaper & Theme Studio (`Super + W`)**: 8 dedicated carousel floors (**Wallpapers**, **Themes**, **Shaders**, **Styles**, **Fonts**, **FX**, **Auto Switch**) including the **Liquid Ink** domain-warped GLSL transition shader.
+  - **Theme-Aware Bottom Audio Edge Glow**: Full-width click-through GLSL ribbon (`audio_edge_glow.frag.qsb`) powered by 32-band Rust FFT that flows strictly along the bottom edge and matches your active theme.
+  - **CPU / Temp / `GPU0` Pill Toggle**: Click or scroll the CPU metric in `SystemPill` to cycle between `CPU %`, `TMP °C`, and `GPU0 %` (right-click opens System Monitor).
+  - **DNF Updates Pill (`DnfPill`)**: Live Fedora update counter in the Top Bar.
 
 ---
 
@@ -225,6 +238,12 @@ quickshell log -c antigravity -t 30
 | `Super + V` | **Clipboard History** | Visual clipboard manager with search and image preview |
 | `Super + Tab` | **Window Switcher** | Alt-Tab style visual switcher across workspaces |
 | `Super + Escape` / `Super + X` | **Session Menu** | Lock, Logout, Suspend, Reboot, or Shutdown dialog |
+| `Super + E` | **File Manager Drawer** | Native QML + Rust left-side explorer with List/Grid switch, QuickLook preview & full Git diff telemetry |
+| `Super + G` | **Radial Pie Menu** | 8-slice wheel for shortcut-only panels (`Display`, `Tasks`, `Workflows`, `Clipboard`, `Shortcuts`, `Windows`, `Shell`, `Wallpaper`) |
+| `Super + Shift + D` | **Display Studio** | Multi-monitor layout, resolution, refresh rate & scaling dialog |
+| `Super + Shift + F` | **Workflows Studio** | Build and run multi-step automated workflows |
+| `Super + R` | **Task Runner** | Execute saved developer commands and scripts |
+| `Super + Shift + /` | **Shortcuts Cheatsheet** | Live overview of active Hyprland keybindings |
 | `Super + Shift + L` | **Toggle Lite Mode** | Toggle between maximum visual eye candy and raw gaming FPS |
 | `Super + Shift + M` | **System Monitor** | Live CPU, Memory, Swap, and top process monitor |
 | `Super + K` | **Omnibar** | Global launcher and command runner |
@@ -242,7 +261,17 @@ qs -c antigravity ipc call search toggle            # App Launcher
 qs -c antigravity ipc call antigravity toggle       # Antigravity AI HUD
 qs -c antigravity ipc call clipboard toggle         # Clipboard History
 qs -c antigravity ipc call session toggle           # Power / Session Menu
-qs -c antigravity ipc call systemMonitor toggle     # System Monitor
+qs -c antigravity ipc call systemMonitor toggle     # System Monitor (CPU/RAM/SWAP/NET/GPU0)
+qs -c antigravity ipc call fileManager toggle       # Native File Manager Drawer (Super + E)
+qs -c antigravity ipc call quake toggle             # Quick Shell / Quake Drop-Down Drawer
+qs -c antigravity ipc call focus toggle             # Focus / Pomodoro Timer Widget
+qs -c antigravity ipc call focus start 25           # Start 25m Focus session (Auto-DND)
+qs -c antigravity ipc call visualizer toggle        # Bottom Audio Edge Glow Shader
+qs -c antigravity ipc call teams toggle             # Native Microsoft Teams Panel
+qs -c antigravity ipc call habits toggle            # Daily Habits Desktop Widget
+qs -c antigravity ipc call hackerNews toggle        # Hacker News Desktop Widget
+qs -c antigravity ipc call glass style material     # Switch mode: plastic | appleGlass | material
+qs -c antigravity ipc call wallpaper transition ink # Set GLSL transition (ink/ripple/wipe/zoom/burn/fade)
 
 # Performance Modes
 qs -c antigravity ipc call liteMode toggle          # Toggle Lite Mode on/off

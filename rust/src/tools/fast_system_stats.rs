@@ -23,6 +23,9 @@ struct NetPrev {
 #[derive(Serialize, Debug)]
 struct SystemStats {
     cpu: u32,
+    cpu_temp: i32,
+    gpu0_percent: i32,
+    gpu0_mhz: u32,
     mem: u32,
     swap: u32,
     down: String,
@@ -30,6 +33,82 @@ struct SystemStats {
     uptime_secs: u64,
     uptime_str: String,
     uptime_full: String,
+}
+
+fn read_trimmed(path: &str) -> Option<String> {
+    fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+}
+
+// 4. CPU package temperature (°C) — supports Intel coretemp, AMD k10temp/zenpower, acpitz fallback
+fn compute_cpu_temp() -> i32 {
+    let mut fallback: i32 = 0;
+    if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let name = fs::read_to_string(p.join("name")).unwrap_or_default();
+            let name = name.trim();
+            if name == "coretemp" || name == "k10temp" || name == "zenpower" {
+                if let Ok(raw) = fs::read_to_string(p.join("temp1_input")) {
+                    if let Ok(mc) = raw.trim().parse::<i32>() {
+                        if mc > 0 {
+                            return (mc as f32 / 1000.0).round() as i32;
+                        }
+                    }
+                }
+            } else if name == "acpitz" && fallback == 0 {
+                if let Ok(raw) = fs::read_to_string(p.join("temp1_input")) {
+                    if let Ok(mc) = raw.trim().parse::<i32>() {
+                        if mc > 0 {
+                            fallback = (mc as f32 / 1000.0).round() as i32;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fallback
+}
+
+// 5. Primary GPU (GPU0) — supports AMD gpu_busy_percent and Intel i915/xe frequency utilization
+fn compute_gpu0() -> (i32, u32) {
+    if let Ok(entries) = fs::read_dir("/sys/class/drm") {
+        let mut cards: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with("card") && name[4..].chars().all(|c| c.is_ascii_digit()) {
+                    Some((name, e.path()))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        cards.sort_by(|a, b| a.0.cmp(&b.0));
+
+        for (_name, path) in cards {
+            let busy_path = path.join("device/gpu_busy_percent");
+            if let Some(val) = read_trimmed(busy_path.to_str().unwrap_or("")) {
+                if let Ok(pct) = val.parse::<i32>() {
+                    return (pct.clamp(0, 100), 0);
+                }
+            }
+            let act_path = path.join("gt_act_freq_mhz");
+            let cur_path = path.join("gt_cur_freq_mhz");
+            let max_path = path.join("gt_max_freq_mhz");
+            let cur_str = read_trimmed(act_path.to_str().unwrap_or(""))
+                .or_else(|| read_trimmed(cur_path.to_str().unwrap_or("")));
+            let max_str = read_trimmed(max_path.to_str().unwrap_or(""));
+            if let (Some(cs), Some(ms)) = (cur_str, max_str) {
+                if let (Ok(cur), Ok(max)) = (cs.parse::<u32>(), ms.parse::<u32>()) {
+                    if max > 0 {
+                        let pct = ((cur as f32 / max as f32) * 100.0).round() as i32;
+                        return (pct.clamp(0, 100), cur);
+                    }
+                }
+            }
+        }
+    }
+    (-1, 0)
 }
 
 fn current_time_secs() -> f64 {
@@ -251,9 +330,14 @@ fn run_oneshot() {
     }
 
     let (uptime_secs, uptime_str, uptime_full) = compute_uptime();
+    let cpu_temp = compute_cpu_temp();
+    let (gpu0_percent, gpu0_mhz) = compute_gpu0();
 
     let stats = SystemStats {
         cpu: cpu_pct,
+        cpu_temp,
+        gpu0_percent,
+        gpu0_mhz,
         mem: mem_pct,
         swap: swap_pct,
         down,
@@ -293,9 +377,14 @@ fn run_stream(interval_ms: u64) {
         prev_net = Some(new_net);
 
         let (uptime_secs, uptime_str, uptime_full) = compute_uptime();
+        let cpu_temp = compute_cpu_temp();
+        let (gpu0_percent, gpu0_mhz) = compute_gpu0();
 
         let stats = SystemStats {
             cpu: cpu_pct,
+            cpu_temp,
+            gpu0_percent,
+            gpu0_mhz,
             mem: mem_pct,
             swap: swap_pct,
             down,

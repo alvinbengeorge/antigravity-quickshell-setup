@@ -7,6 +7,9 @@ Singleton {
     id: root
 
     property int cpuPercent: 0
+    property int cpuTemp: 0
+    property int gpu0Percent: -1
+    property int gpu0Mhz: 0
     property int memPercent: 0
     property int swapPercent: 0
     property string netDown: "0B"
@@ -69,6 +72,9 @@ Singleton {
                     if (text.length > 0) {
                         const data = JSON.parse(text);
                         root.cpuPercent = data.cpu ?? 0;
+                        root.cpuTemp = data.cpu_temp ?? 0;
+                        root.gpu0Percent = data.gpu0_percent ?? -1;
+                        root.gpu0Mhz = data.gpu0_mhz ?? 0;
                         root.memPercent = data.mem ?? 0;
                         root.swapPercent = data.swap ?? 0;
                         root.netDown = data.down ?? "0B";

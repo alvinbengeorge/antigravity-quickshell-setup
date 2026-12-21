@@ -33,16 +33,44 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 6
 
-        // CPU Metric
+        // CPU / Temp / GPU0 Cycleable Metric (Click cycles CPU % → TMP °C → GPU0 %; Right-click opens System Monitor)
         Item {
+            id: cpuMetric
             implicitWidth: cpuRow.implicitWidth + 8
             implicitHeight: 24
             Layout.alignment: Qt.AlignVCenter
 
+            // 0: CPU %, 1: CPU Temp (°C), 2: GPU0 %
+            property int cpuMode: 0
+
+            readonly property color metricColor: {
+                if (cpuMode === 0) {
+                    return SystemStats.cpuPercent > 80 ? Theme.accentRose : (SystemStats.cpuPercent > 50 ? Theme.accentAmber : Theme.accentSky);
+                } else if (cpuMode === 1) {
+                    return SystemStats.cpuTemp >= 85 ? Theme.accentRose : (SystemStats.cpuTemp >= 70 ? Theme.accentAmber : Theme.accentEmerald);
+                } else {
+                    return SystemStats.gpu0Percent > 80 ? Theme.accentRose : (SystemStats.gpu0Percent > 50 ? Theme.accentAmber : Theme.accentViolet);
+                }
+            }
+
+            readonly property string metricLabel: cpuMode === 0 ? "CPU" : (cpuMode === 1 ? "TMP" : "GPU0")
+            readonly property string metricValue: {
+                if (cpuMode === 0) return SystemStats.cpuPercent + "%";
+                if (cpuMode === 1) return SystemStats.cpuTemp > 0 ? (SystemStats.cpuTemp + "°C") : "--°C";
+                if (SystemStats.gpu0Percent >= 0) return SystemStats.gpu0Percent + "%";
+                return "N/A";
+            }
+
+            function cycleMode() {
+                const hasGpu = SystemStats.gpu0Percent >= 0;
+                if (hasGpu) cpuMode = (cpuMode + 1) % 3;
+                else cpuMode = (cpuMode + 1) % 2;
+            }
+
             LiquidGlassSurface {
                 radius: 6
                 visible: ShellState.plasticEnabled && cpuMouse.containsMouse
-                accentColor: SystemStats.cpuPercent > 80 ? Theme.accentRose : (SystemStats.cpuPercent > 50 ? Theme.accentAmber : Theme.accentSky)
+                accentColor: cpuMetric.metricColor
                 hovered: cpuMouse.containsMouse
                 pressed: cpuMouse.pressed
                 showShadow: false
@@ -63,16 +91,16 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 3
                 Text {
-                    text: "CPU"
+                    text: cpuMetric.metricLabel
                     font.family: Theme.fontMono
                     font.pixelSize: 10
                     color: cpuMouse.containsMouse ? root.glassTextPrimary : root.glassTextMuted
                 }
                 Text {
-                    text: SystemStats.cpuPercent + "%"
+                    text: cpuMetric.metricValue
                     font.family: Theme.fontMono
                     font.pixelSize: 11
-                    color: glassBg.adaptiveAccent(SystemStats.cpuPercent > 80 ? Theme.accentRose : (SystemStats.cpuPercent > 50 ? Theme.accentAmber : Theme.accentSky))
+                    color: glassBg.adaptiveAccent(cpuMetric.metricColor)
                 }
             }
 
@@ -81,7 +109,15 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: ShellState.toggleSystemMonitor("cpu")
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton) {
+                        ShellState.toggleSystemMonitor("cpu");
+                    } else {
+                        cpuMetric.cycleMode();
+                    }
+                }
+                onWheel: cpuMetric.cycleMode()
             }
         }
 
