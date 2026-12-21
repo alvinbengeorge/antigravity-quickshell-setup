@@ -25,12 +25,47 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: ShellState.wallpaperThemeDialogOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    // 0 = Top Settings Pill Bar | 1 = Wallpapers | 2 = Themes | 3 = Shaders
+    // 0 = Top Settings Pill Bar | 1 = Wallpapers | 2 = Themes | 3 = Shaders | 4 = Styles | 5 = Fonts | 6 = FX | 7 = Auto Switch
     property int activeFloor: 1
     property int settingIndex: 0
     property int wallpaperIndex: 0
     property int themeIndex: 0
     property int shaderIndex: 0
+    property int styleIndex: 0
+    property int fontIndex: 0
+    property int fxIndex: 0
+    property int autoIndex: 0
+
+    readonly property var styleItems: [
+        { id: "flat",       label: "Flat",     shortLbl: "FLT", desc: "Minimal crisp solid surfaces",      icon: "square",   accent: Theme.accentSky },
+        { id: "plastic",    label: "Plastic",  shortLbl: "PLS", desc: "Glossy shader sheen & depth",       icon: "layers",   accent: Theme.accentCyan },
+        { id: "appleGlass", label: "Glass",    shortLbl: "GLS", desc: "Refractive frosted liquid glass",   icon: "sparkles", accent: Theme.accentViolet },
+        { id: "material",   label: "Material", shortLbl: "M3",  desc: "Pixel tonal shapes & containers",   icon: "circle",   accent: Theme.accentEmerald }
+    ]
+
+    readonly property var fontItems: [
+        { id: "cupertino", label: "Cupertino", shortLbl: "SF",  desc: "SF Pro Display + JetBrains Mono", accent: Theme.accentCyan },
+        { id: "nordic",    label: "Nordic",    shortLbl: "NRD", desc: "Clean geometric Nordic pairing",  accent: Theme.accentSky },
+        { id: "material",  label: "Material",  shortLbl: "GOO", desc: "Google Sans + Adwaita Mono",      accent: Theme.accentEmerald }
+    ]
+
+    readonly property var fxItems: [
+        { id: "ink",    label: "Liquid Ink", shortLbl: "INK", desc: "Domain-warped ink bleed reveal",   accent: Theme.accentCyan },
+        { id: "ripple", label: "Ripple",     shortLbl: "RIP", desc: "Radial wave distortion from center", accent: Theme.accentSky },
+        { id: "wipe",   label: "Wipe",       shortLbl: "WIP", desc: "Diagonal soft luminous sweep",     accent: Theme.accentViolet },
+        { id: "zoom",   label: "Zoom",       shortLbl: "ZOM", desc: "Smooth zoom-blur crossfade",       accent: Theme.accentAmber },
+        { id: "burn",   label: "Burn",       shortLbl: "BRN", desc: "Organic noise ember dissolve",     accent: Theme.accentRose },
+        { id: "fade",   label: "Fade",       shortLbl: "FAD", desc: "Minimal classic crossfade",        accent: Theme.accentEmerald }
+    ]
+
+    readonly property var autoItems: [
+        { sec: 0,   label: "Auto Off",  shortLbl: "OFF", desc: "Switch wallpapers manually",         accent: Theme.accentRose },
+        { sec: 30,  label: "30 Secs",   shortLbl: "30s", desc: "Fast showcase rotation",             accent: Theme.accentCyan },
+        { sec: 60,  label: "1 Minute",  shortLbl: "1m",  desc: "Fresh vibe every minute",            accent: Theme.accentSky },
+        { sec: 300, label: "5 Minutes", shortLbl: "5m",  desc: "Relaxed background cycling",         accent: Theme.accentEmerald },
+        { sec: 600, label: "10 Mins",   shortLbl: "10m", desc: "Balanced focus rotation",            accent: Theme.accentViolet },
+        { sec: 900, label: "15 Mins",   shortLbl: "15m", desc: "Subtle slow gallery cycle",          accent: Theme.accentAmber }
+    ]
 
     readonly property var shaderItems: {
         const list = ["off"];
@@ -62,6 +97,29 @@ PanelWindow {
         } else {
             const sIdx = shaderItems.indexOf(curShader);
             shaderIndex = sIdx !== -1 ? sIdx : 0;
+        }
+
+        // Sync style, font, FX, auto-switch indices
+        const curStyle = !ShellState.plasticMode ? "flat" : (ShellState.glassStyle || "plastic");
+        const stIdx = styleItems.findIndex(x => x.id === curStyle);
+        styleIndex = stIdx !== -1 ? stIdx : 0;
+
+        const fnIdx = fontItems.findIndex(x => x.id === (ShellState.fontPreset || "cupertino"));
+        fontIndex = fnIdx !== -1 ? fnIdx : 0;
+
+        const fxIdx = fxItems.findIndex(x => x.id === (WallpaperService.transitionType || "ink"));
+        fxIndex = fxIdx !== -1 ? fxIdx : 0;
+
+        const auIdx = autoItems.findIndex(x => x.sec === (WallpaperService.autoSwitchSeconds || 0));
+        autoIndex = auIdx !== -1 ? auIdx : 0;
+    }
+
+    function applyStyleItem(id) {
+        if (id === "flat") {
+            ShellState.setPlasticMode(false);
+        } else {
+            ShellState.setPlasticMode(true);
+            ShellState.setGlassStyle(id);
         }
     }
 
@@ -128,11 +186,7 @@ PanelWindow {
             else if (settingIndex === 1) WallpaperService.toggleGradient();
             else if (settingIndex === 2) ShellState.toggleSkybox();
             else if (settingIndex === 3) cycleFitMode();
-            else if (settingIndex === 4) cycleFontPreset();
-            else if (settingIndex === 5) ShellState.toggleGlassStyle();
-            else if (settingIndex === 6) WallpaperService.toggleParallax();
-            else if (settingIndex === 7) WallpaperService.cycleTransitionType();
-            else if (settingIndex === 8) WallpaperService.cycleAutoSwitch();
+            else if (settingIndex === 4) WallpaperService.toggleParallax();
         } else if (activeFloor === 1) {
             const wps = WallpaperService.wallpapers || [];
             if (wps.length > 0 && wallpaperIndex >= 0 && wallpaperIndex < wps.length) {
@@ -151,12 +205,22 @@ PanelWindow {
                 if (sh[shaderIndex] === "off") HyprshadeService.turnOff();
                 else HyprshadeService.setShader(sh[shaderIndex]);
             }
+        } else if (activeFloor === 4) {
+            applyStyleItem(styleItems[styleIndex].id);
+        } else if (activeFloor === 5) {
+            const fId = fontItems[fontIndex].id;
+            ShellState.fontPreset = fId;
+            Theme.fontPreset = fId;
+        } else if (activeFloor === 6) {
+            WallpaperService.setTransitionType(fxItems[fxIndex].id);
+        } else if (activeFloor === 7) {
+            WallpaperService.setAutoSwitchSeconds(autoItems[autoIndex].sec);
         }
     }
 
     function moveHorizontal(delta) {
         if (activeFloor === 0) {
-            settingIndex = (settingIndex + delta + 9) % 9;
+            settingIndex = (settingIndex + delta + 5) % 5;
         } else if (activeFloor === 1) {
             const len = (WallpaperService.wallpapers || []).length;
             if (len > 0) wallpaperIndex = (wallpaperIndex + delta + len) % len;
@@ -166,11 +230,29 @@ PanelWindow {
         } else if (activeFloor === 3) {
             const len = shaderItems.length;
             if (len > 0) shaderIndex = (shaderIndex + delta + len) % len;
+        } else if (activeFloor === 4) {
+            styleIndex = (styleIndex + delta + styleItems.length) % styleItems.length;
+        } else if (activeFloor === 5) {
+            fontIndex = (fontIndex + delta + fontItems.length) % fontItems.length;
+        } else if (activeFloor === 6) {
+            fxIndex = (fxIndex + delta + fxItems.length) % fxItems.length;
+        } else if (activeFloor === 7) {
+            autoIndex = (autoIndex + delta + autoItems.length) % autoItems.length;
         }
     }
 
     function moveFloor(delta) {
-        activeFloor = Math.max(0, Math.min(3, activeFloor + delta));
+        activeFloor = Math.max(0, Math.min(7, activeFloor + delta));
+        Qt.callLater(() => {
+            if (!stageScroll) return;
+            const maxY = Math.max(0, stageScroll.contentHeight - stageScroll.height);
+            if (activeFloor <= 1) stageScroll.contentY = 0;
+            else if (activeFloor >= 6) stageScroll.contentY = maxY;
+            else {
+                const ratio = (activeFloor - 1) / 6.0;
+                stageScroll.contentY = Math.round(maxY * ratio);
+            }
+        });
     }
 
     // Backdrop click
@@ -200,10 +282,21 @@ PanelWindow {
         Keys.onReturnPressed: root.activateCurrentFloorItem()
         Keys.onSpacePressed: root.activateCurrentFloorItem()
 
-        ColumnLayout {
+        Flickable {
+            id: stageScroll
             anchors.centerIn: parent
             width: Math.min(parent.width - 80, 1180)
-            spacing: 16
+            height: Math.min(parent.height - 48, floorCol.implicitHeight)
+            contentWidth: width
+            contentHeight: floorCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Behavior on contentY { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+        ColumnLayout {
+            id: floorCol
+            width: stageScroll.width
+            spacing: 14
 
             // ════════════════════════════════════════════════════════════════
             // FLOOR 0: Floating Top Settings Pill Bar
@@ -268,35 +361,9 @@ PanelWindow {
                             },
                             {
                                 idx: 4,
-                                label: `Font: ${root.fontLabel(ShellState.fontPreset)}`,
-                                active: true,
-                                accent: Theme.accentEmerald
-                            },
-                            {
-                                idx: 5,
-                                label: ShellState.glassStyle === "appleGlass"
-                                    ? "Style: Glass"
-                                    : (ShellState.glassStyle === "material" ? "Style: Material" : "Style: Plastic"),
-                                active: ShellState.plasticEnabled,
-                                accent: Theme.accentCyan
-                            },
-                            {
-                                idx: 6,
                                 label: WallpaperService.parallaxEnabled ? "Parallax: ON" : "Parallax: OFF",
                                 active: WallpaperService.parallaxEnabled,
                                 accent: Theme.accentViolet
-                            },
-                            {
-                                idx: 7,
-                                label: `FX: ${root.transitionLabel(WallpaperService.transitionType)}`,
-                                active: true,
-                                accent: Theme.accentSky
-                            },
-                            {
-                                idx: 8,
-                                label: `Auto: ${root.autoSwitchLabel(WallpaperService.autoSwitchSeconds)}`,
-                                active: WallpaperService.autoSwitchSeconds > 0,
-                                accent: Theme.accentEmerald
                             }
                         ]
                         delegate: Rectangle {
@@ -874,6 +941,167 @@ PanelWindow {
                 }
             }
 
+            // ════════════════════════════════════════════════════════════════
+            // FLOORS 4–7: Compact Horizontal Floors (Styles, Fonts, FX, Auto)
+            // ════════════════════════════════════════════════════════════════
+            Repeater {
+                model: [
+                    { floor: 4, title: "STYLES",      keyName: "id" },
+                    { floor: 5, title: "FONTS",       keyName: "id" },
+                    { floor: 6, title: "FX",          keyName: "id" },
+                    { floor: 7, title: "AUTO SWITCH", keyName: "sec" }
+                ]
+
+                delegate: Item {
+                    id: extraFloor
+                    required property var modelData
+                    readonly property int floorNum: modelData.floor
+                    readonly property bool isActiveFloor: root.activeFloor === floorNum
+                    readonly property color floorAccent: floorNum === 4 ? Theme.accentCyan : (floorNum === 5 ? Theme.accentEmerald : (floorNum === 6 ? Theme.accentSky : Theme.accentAmber))
+                    readonly property var floorItems: floorNum === 4 ? root.styleItems : (floorNum === 5 ? root.fontItems : (floorNum === 6 ? root.fxItems : root.autoItems))
+                    readonly property int curIdx: floorNum === 4 ? root.styleIndex : (floorNum === 5 ? root.fontIndex : (floorNum === 6 ? root.fxIndex : root.autoIndex))
+                    readonly property var activeVal: floorNum === 4
+                        ? (!ShellState.plasticMode ? "flat" : (ShellState.glassStyle || "plastic"))
+                        : (floorNum === 5 ? (ShellState.fontPreset || "cupertino") : (floorNum === 6 ? (WallpaperService.transitionType || "ink") : (WallpaperService.autoSwitchSeconds || 0)))
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: isActiveFloor ? 78 : 54
+                    opacity: isActiveFloor ? 1.0 : 0.48
+                    Behavior on Layout.preferredHeight { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 160 } }
+
+                    // Floor pill label on left
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        z: 30
+                        height: 24
+                        radius: 12
+                        implicitWidth: efLbl.implicitWidth + 16
+                        color: extraFloor.isActiveFloor ? extraFloor.floorAccent : Qt.rgba(0, 0, 0, 0.55)
+                        border.color: extraFloor.isActiveFloor ? extraFloor.floorAccent : Theme.borderDim
+                        border.width: 1
+                        Text {
+                            id: efLbl
+                            anchors.centerIn: parent
+                            text: `${extraFloor.modelData.title} (${extraFloor.floorItems.length})`
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: extraFloor.isActiveFloor ? "#071018" : Theme.textSecondary
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.activeFloor = extraFloor.floorNum
+                        }
+                    }
+
+                    // Centered cards row
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Repeater {
+                            model: extraFloor.floorItems
+                            delegate: Rectangle {
+                                id: efCard
+                                required property var modelData
+                                required property int index
+                                readonly property bool isSel: extraFloor.curIdx === index
+                                readonly property bool isCurrent: modelData[extraFloor.modelData.keyName] === extraFloor.activeVal
+
+                                width: isSel ? (extraFloor.isActiveFloor ? 250 : 180) : (extraFloor.isActiveFloor ? 66 : 52)
+                                height: isSel ? extraFloor.height : Math.max(40, extraFloor.height - 14)
+                                anchors.verticalCenter: parent.verticalCenter
+                                radius: isSel ? 14 : 10
+                                color: ShellState.glassEnabled
+                                    ? Qt.rgba(Theme.bgBase.r, Theme.bgBase.g, Theme.bgBase.b, isSel ? 0.78 : 0.55)
+                                    : (isSel ? Theme.bgCard : Theme.bgPill)
+                                border.color: (isSel && extraFloor.isActiveFloor)
+                                    ? "#ffffff"
+                                    : (isCurrent ? extraFloor.floorAccent : Qt.rgba(1, 1, 1, 0.14))
+                                border.width: (isSel && extraFloor.isActiveFloor) ? 2 : 1
+                                clip: true
+
+                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                // Side compact code
+                                Text {
+                                    visible: !isSel
+                                    anchors.centerIn: parent
+                                    text: modelData.shortLbl
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: isCurrent ? extraFloor.floorAccent : Theme.textSecondary
+                                }
+
+                                // Selected center card content
+                                RowLayout {
+                                    visible: isSel
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 10
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.label
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: extraFloor.isActiveFloor ? 13 : 11
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: extraFloor.isActiveFloor
+                                            text: modelData.desc
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 10
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: isCurrent
+                                        width: 18
+                                        height: 18
+                                        radius: 9
+                                        color: extraFloor.floorAccent
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "✓"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: "#071018"
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const f = extraFloor.floorNum;
+                                        root.activeFloor = f;
+                                        if (f === 4) { root.styleIndex = index; root.applyStyleItem(modelData.id); }
+                                        else if (f === 5) { root.fontIndex = index; ShellState.fontPreset = modelData.id; Theme.fontPreset = modelData.id; }
+                                        else if (f === 6) { root.fxIndex = index; WallpaperService.setTransitionType(modelData.id); }
+                                        else if (f === 7) { root.autoIndex = index; WallpaperService.setAutoSwitchSeconds(modelData.sec); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // ── Bottom Keyboard Hint ────────────────────────────────────────
             Text {
                 Layout.alignment: Qt.AlignHCenter
@@ -883,5 +1111,6 @@ PanelWindow {
                 color: Theme.textMuted
             }
         }
+        } // end Flickable
     }
 }

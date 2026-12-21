@@ -54,124 +54,107 @@ PanelWindow {
         }
     }
 
-    // ── Context-Aware 8 Radial Slices ───────────────────────────────────────
-    readonly property bool isBrowserApp: /chrome|brave|firefox|chromium|zen/.test(activeAppClass)
-    readonly property bool isTerminalApp: /kitty|alacritty|ghostty|foot|wezterm/.test(activeAppClass)
-
+    // ── Keyboard-Shortcut-Only Panels (excludes Omnibar / single SUPER) ────
     readonly property var baseSlices: [
         {
-            id: "throw_mon",
+            id: "display",
             num: "1",
             icon: "monitor",
-            label: "THROW TO OTHER DISPLAY",
-            shortLabel: "THROW MON",
-            desc: "Move window to next screen",
+            label: "DISPLAY SETTINGS",
+            shortLabel: "DISPLAY",
+            desc: "SUPER + SHIFT + D",
             color: Theme.accentCyan,
             action: function() {
-                Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.move({ monitor = '+1' })"]);
+                ShellState.toggleDisplaySettings();
             }
         },
         {
-            id: "tile_right",
+            id: "runner",
             num: "2",
-            icon: "layers",
-            label: "SPLIT TILE RIGHT",
-            shortLabel: "TILE RIGHT",
-            desc: "Swap window layout to right",
-            color: Theme.accentSky,
+            icon: "terminal",
+            label: "TASK RUNNER",
+            shortLabel: "TASKS",
+            desc: "SUPER + R",
+            color: Theme.accentAmber,
             action: function() {
-                Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.move({ direction = 'right' })"]);
+                ShellState.toggleRunner();
+            }
+        },
+        {
+            id: "workflows",
+            num: "3",
+            icon: "layers",
+            label: "WORKFLOWS",
+            shortLabel: "WORKFLOWS",
+            desc: "SUPER + SHIFT + F",
+            color: Theme.accentViolet,
+            action: function() {
+                ShellState.toggleWorkflows();
             }
         },
         {
             id: "clipboard",
-            num: "3",
+            num: "4",
             icon: "copy",
-            label: "CLIPBOARD MANAGER",
+            label: "CLIPBOARD HISTORY",
             shortLabel: "CLIPBOARD",
-            desc: "Recent snips, pins & history",
+            desc: "SUPER + V",
             color: Theme.accentEmerald,
             action: function() {
                 ShellState.toggleClipboard();
             }
         },
         {
-            id: "theme",
-            num: "4",
-            icon: "palette",
-            label: "CYCLE THEME PALETTE",
-            shortLabel: "THEME",
-            desc: "Rotate desktop accents & vibes",
-            color: Theme.accentViolet,
-            action: function() {
-                Theme.nextTheme();
-            }
-        },
-        {
-            id: "screenshot",
+            id: "shortcuts",
             num: "5",
-            icon: "image",
-            label: "SNIP AREA SCREENSHOT",
-            shortLabel: "SNIP AREA",
-            desc: "Interactive area to clipboard",
-            color: Theme.accentAmber,
-            action: function() {
-                Quickshell.execDetached(["bash", "-c", "sleep 0.15 && grim -g \"$(slurp)\" - | wl-copy && notify-send -a Antigravity 'Screenshot Copied' 'Area copied to clipboard'"]);
-            }
-        },
-        {
-            id: "lock",
-            num: "6",
-            icon: "lock",
-            label: "LOCK WORKSTATION",
-            shortLabel: "LOCK SCREEN",
-            desc: "Secure with Hyprlock",
-            color: Theme.accentRose,
-            action: function() {
-                Quickshell.execDetached(["hyprlock"]);
-            }
-        },
-        {
-            id: "tile_left",
-            num: "7",
-            icon: "layers",
-            label: "SPLIT TILE LEFT",
-            shortLabel: "TILE LEFT",
-            desc: "Swap window layout to left",
+            icon: "keyboard",
+            label: "SHORTCUTS CHEATSHEET",
+            shortLabel: "SHORTCUTS",
+            desc: "SUPER + SHIFT + /",
             color: Theme.accentSky,
             action: function() {
-                Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.move({ direction = 'left' })"]);
+                ShellState.toggleShortcuts();
             }
         },
         {
-            id: "omnibar",
-            num: "8",
-            icon: "zap",
-            label: "SPOTLIGHT OMNIBAR",
-            shortLabel: "OMNIBAR",
-            desc: "Universal math & conversions",
+            id: "windows",
+            num: "6",
+            icon: "maximize-2",
+            label: "WINDOW SWITCHER",
+            shortLabel: "WINDOWS",
+            desc: "SUPER + TAB",
             color: Theme.accentCyan,
             action: function() {
-                ShellState.toggleOmnibar();
+                ShellState.toggleWindowSwitcher();
+            }
+        },
+        {
+            id: "quake",
+            num: "7",
+            icon: "terminal",
+            label: "QUICK SHELL DRAWER",
+            shortLabel: "SHELL",
+            desc: "ipc call quake toggle",
+            color: Theme.accentEmerald,
+            action: function() {
+                ShellState.toggleQuake();
+            }
+        },
+        {
+            id: "wallpaper",
+            num: "8",
+            icon: "palette",
+            label: "WALLPAPER & STUDIO",
+            shortLabel: "WALLPAPER",
+            desc: "SUPER + W",
+            color: Theme.accentRose,
+            action: function() {
+                ShellState.toggleWallpaperThemeDialog();
             }
         }
     ]
 
-    readonly property var slices: {
-        const list = baseSlices.slice();
-        if (isBrowserApp) {
-            list[0] = { id: "br_new", num: "1", icon: "plus", label: "NEW TAB", shortLabel: "NEW TAB", desc: "Open new browser tab (Ctrl+T)", color: Theme.accentCyan, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "20:1", "20:0", "29:0"]); } };
-            list[1] = { id: "br_reopen", num: "2", icon: "refresh-cw", label: "REOPEN TAB", shortLabel: "REOPEN", desc: "Restore closed tab (Ctrl+Shift+T)", color: Theme.accentSky, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "42:1", "20:1", "20:0", "42:0", "29:0"]); } };
-            list[2] = { id: "br_reload", num: "3", icon: "globe", label: "RELOAD PAGE", shortLabel: "RELOAD", desc: "Refresh active tab (Ctrl+R)", color: Theme.accentEmerald, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "19:1", "19:0", "29:0"]); } };
-            list[3] = { id: "br_dev", num: "4", icon: "code", label: "DEVTOOLS", shortLabel: "DEVTOOLS", desc: "Inspect page (Ctrl+Shift+I)", color: Theme.accentViolet, action: function() { Quickshell.execDetached(["ydotool", "key", "29:1", "42:1", "23:1", "23:0", "42:0", "29:0"]); } };
-        } else if (isTerminalApp) {
-            list[0] = { id: "tm_btop", num: "1", icon: "cpu", label: "OPEN BTOP", shortLabel: "BTOP", desc: "Launch btop in Kitty", color: Theme.accentEmerald, action: function() { Quickshell.execDetached(["kitty", "-e", "btop"]); } };
-            list[1] = { id: "tm_mon", num: "2", icon: "activity", label: "SYSTEM MONITOR", shortLabel: "MONITOR", desc: "Open Quickshell monitor", color: Theme.accentSky, action: function() { ShellState.toggleSystemMonitor("ram"); } };
-            list[2] = { id: "tm_teams", num: "3", icon: "message-square", label: "TEAMS PANEL", shortLabel: "TEAMS", desc: "Open native Teams HUD", color: Theme.accentCyan, action: function() { ShellState.toggleTeams(); } };
-            list[3] = { id: "tm_run", num: "4", icon: "terminal", label: "TASK RUNNER", shortLabel: "TASKS", desc: "Run saved dev scripts", color: Theme.accentAmber, action: function() { ShellState.toggleRunner(); } };
-        }
-        return list;
-    }
+    readonly property var slices: baseSlices
 
     function executeSlice(idx) {
         if (idx < 0 || idx >= slices.length || isFiring) return;
