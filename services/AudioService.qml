@@ -47,10 +47,11 @@ Singleton {
     }
 
     // Continuous Real-Time event stream via pactl subscribe
+    // setpriv --pdeathsig TERM ensures the kernel kills pactl if Quickshell exits or crashes
     Process {
         id: subProc
         running: true
-        command: ["pactl", "subscribe"]
+        command: ["setpriv", "--pdeathsig", "TERM", "pactl", "subscribe"]
         stdout: SplitParser {
             onRead: data => {
                 if (data.includes("sink") || data.includes("server") || data.includes("change")) {
@@ -64,6 +65,10 @@ Singleton {
 
     Component.onCompleted: {
         wpctlProc.running = true;
+    }
+
+    Component.onDestruction: {
+        subProc.running = false;
     }
 
     function toggleMute() {

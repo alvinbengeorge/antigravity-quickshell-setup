@@ -32,12 +32,17 @@ Singleton {
         command: [
             "python3", "-c",
             "import re, subprocess\n" +
-            "p = subprocess.run(['dnf', 'check-update', '-q', '--refresh'], capture_output=True, text=True)\n" +
-            "if p.returncode == 0:\n" +
-            "    print(0)\n" +
-            "else:\n" +
-            "    lines = [l for l in p.stdout.splitlines() if re.match(r'^\\S+\\.(x86_64|noarch|aarch64|i686|src)\\s+\\S+\\s+\\S+$', l.strip())]\n" +
-            "    print(len(lines))"
+            "try:\n" +
+            "    p = subprocess.run(['dnf', 'check-update', '-q', '--refresh'], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45)\n" +
+            "    if p.returncode == 0:\n" +
+            "        print(0)\n" +
+            "    elif p.returncode == 100:\n" +
+            "        lines = [l for l in p.stdout.splitlines() if re.match(r'^\\S+\\.(x86_64|noarch|aarch64|i686|src)\\s+\\S+\\s+\\S+$', l.strip())]\n" +
+            "        print(len(lines))\n" +
+            "    else:\n" +
+            "        print(-1)\n" +
+            "except Exception:\n" +
+            "    print(-1)"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
