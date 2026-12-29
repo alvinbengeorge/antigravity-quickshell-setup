@@ -8,9 +8,9 @@ Singleton {
     id: root
 
     // Reactive Pipewire properties (guarded by ready state)
-    readonly property bool pwReady: Pipewire.defaultAudioSink?.ready ?? false
-    readonly property real pwVolume: (pwReady && Pipewire.defaultAudioSink?.audio) ? Pipewire.defaultAudioSink.audio.volume : -1
-    readonly property bool pwMuted: (pwReady && Pipewire.defaultAudioSink?.audio) ? Pipewire.defaultAudioSink.audio.muted : false
+    readonly property bool pwReady: Boolean(Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.ready === true)
+    readonly property real pwVolume: (pwReady && Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) ? Pipewire.defaultAudioSink.audio.volume : -1
+    readonly property bool pwMuted: (pwReady && Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) ? Boolean(Pipewire.defaultAudioSink.audio.muted) : false
 
     property real volume: 1.0
     property bool muted: false

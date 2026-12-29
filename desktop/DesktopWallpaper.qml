@@ -280,177 +280,81 @@ PanelWindow {
         }
     }
 
-    // Celestial Skybox: Procedural Starfield & Constellations (Foreground Parallax Layer: 1.5x)
+    // ── Depth Clock Layer 2: Giant Editorial Clock BEHIND Subject Cutout ────
     Item {
-        id: skyboxLayer
+        id: depthClockLayer
         anchors.fill: parent
-        visible: opacity > 0
-        opacity: (ShellState.skyboxEnabled && !ShellState.liteMode) ? 1.0 : 0.0
-        scale: root.parallaxActive ? 1.09 : 1.0
+        z: 3
+        visible: WallpaperService.depthClockEnabled && !ShellState.liteMode
+
+        property string timeStr: Qt.formatTime(new Date(), ShellState.use24Hour ? "HH:mm" : "h:mm")
+        property string dateStr: Qt.formatDate(new Date(), "dddd • MMMM d").toUpperCase()
+
+        Timer {
+            interval: 15000
+            running: depthClockLayer.visible
+            repeat: true
+            triggeredOnStart: true
+            onTriggered: {
+                const now = new Date();
+                depthClockLayer.timeStr = Qt.formatTime(now, ShellState.use24Hour ? "HH:mm" : "h:mm");
+                depthClockLayer.dateStr = Qt.formatDate(now, "dddd • MMMM d").toUpperCase();
+            }
+        }
+
+        Column {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height * 0.24
+            spacing: 2
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: depthClockLayer.dateStr
+                font.family: Theme.fontMono
+                font.pixelSize: 15
+                font.bold: true
+                font.letterSpacing: 4
+                color: Qt.rgba(1, 1, 1, 0.86)
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: depthClockLayer.timeStr
+                font.family: Theme.fontFamily
+                font.pixelSize: Math.round(Math.min(280, depthClockLayer.height * 0.28))
+                font.bold: true
+                color: Qt.rgba(1, 1, 1, 0.94)
+            }
+        }
+    }
+
+    // ── Depth Clock Layer 3: Cached Foreground Subject Cutout (synced parallax)
+    Item {
+        id: depthMaskLayer
+        anchors.fill: parent
+        z: 4
+        visible: WallpaperService.depthClockEnabled && !ShellState.liteMode && !WallpaperService.showingGradient && WallpaperService.depthMaskPath.length > 0
+        scale: root.parallaxActive ? 1.08 : 1.0
 
         Behavior on scale {
             NumberAnimation { duration: 450; easing.type: Easing.OutCubic }
         }
 
         transform: Translate {
-            x: -WallpaperService.animParallaxX * 52
-            y: -WallpaperService.animParallaxY * 32
+            x: -WallpaperService.animParallaxX * 34
+            y: -WallpaperService.animParallaxY * 20
         }
 
-        Behavior on opacity {
-            NumberAnimation { duration: 800; easing.type: Easing.InOutQuad }
-        }
-
-        Canvas {
-            id: skyCanvas
+        Image {
             anchors.fill: parent
-            renderTarget: Canvas.FramebufferObject
-
-            property var stars: []
-            property var constellations: []
-            property string lastDaySeed: ""
-
-            function initSkybox() {
-                if (width <= 0 || height <= 0) return;
-
-                const today = new Date();
-                const daySeedStr = today.getFullYear() + "-" + (today.getMonth() + 1) + "-" + today.getDate();
-                lastDaySeed = daySeedStr;
-
-                // Seed hash from date (1 unique celestial map per calendar day)
-                let seed = 1337;
-                for (let c = 0; c < daySeedStr.length; c++) {
-                    seed = (seed * 31 + daySeedStr.charCodeAt(c)) % 233280;
-                }
-
-                function rnd() {
-                    seed = (seed * 9301 + 49297) % 233280;
-                    return seed / 233280;
-                }
-
-                const starList = [];
-                const count = 120;
-                for (let i = 0; i < count; i++) {
-                    const sx = rnd() * width;
-                    const sy = rnd() * (height * 0.75); // Upper 75% night sky
-                    const sr = 0.8 + rnd() * 1.6;
-                    const tint = (i % 3 === 0) ? "#E0F2FE" : ((i % 4 === 0) ? "#FEF3C7" : "#FFFFFF");
-                    starList.push({
-                        x: sx,
-                        y: sy,
-                        r: sr,
-                        tint: tint,
-                        alpha: 0.35 + rnd() * 0.55
-                    });
-                }
-                stars = starList;
-
-                // Deterministic daily constellation lines
-                const cx1 = width * (0.18 + rnd() * 0.1);
-                const cy1 = height * (0.14 + rnd() * 0.1);
-                const c1 = [
-                    { x: cx1, y: cy1 },
-                    { x: cx1 + 45, y: cy1 - 25 },
-                    { x: cx1 + 95, y: cy1 - 15 },
-                    { x: cx1 + 140, y: cy1 - 45 },
-                    { x: cx1 + 125, y: cy1 + 15 },
-                    { x: cx1 + 55, y: cy1 + 25 },
-                    { x: cx1, y: cy1 }
-                ];
-
-                const cx2 = width * (0.68 + rnd() * 0.1);
-                const cy2 = height * (0.12 + rnd() * 0.1);
-                const c2 = [
-                    { x: cx2, y: cy2 },
-                    { x: cx2 + 35, y: cy2 + 30 },
-                    { x: cx2 + 75, y: cy2 + 10 },
-                    { x: cx2 + 115, y: cy2 + 40 },
-                    { x: cx2 + 155, y: cy2 + 20 }
-                ];
-
-                constellations = [c1, c2];
-                requestPaint();
-            }
-
-            // Midnight date-check timer (checks every 10 minutes, repaints ONLY if day changed)
-            Timer {
-                interval: 600000
-                running: true
-                repeat: true
-                onTriggered: {
-                    const now = new Date();
-                    const curSeed = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-                    if (curSeed !== skyCanvas.lastDaySeed) {
-                        skyCanvas.initSkybox();
-                    }
-                }
-            }
-
-            onWidthChanged: initSkybox()
-            onHeightChanged: initSkybox()
-            Component.onCompleted: initSkybox()
-
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.clearRect(0, 0, width, height);
-
-                // 1. Draw Constellation Lines
-                ctx.strokeStyle = "rgba(186, 230, 253, 0.15)";
-                ctx.lineWidth = 1;
-                for (let c = 0; c < constellations.length; c++) {
-                    const pts = constellations[c];
-                    if (pts.length > 1) {
-                        ctx.beginPath();
-                        ctx.moveTo(pts[0].x, pts[0].y);
-                        for (let p = 1; p < pts.length; p++) {
-                            ctx.lineTo(pts[p].x, pts[p].y);
-                        }
-                        ctx.stroke();
-
-                        // Constellation star joints
-                        for (let p = 0; p < pts.length; p++) {
-                            ctx.fillStyle = "rgba(224, 242, 254, 0.8)";
-                            ctx.beginPath();
-                            ctx.arc(pts[p].x, pts[p].y, 2.2, 0, 2 * Math.PI);
-                            ctx.fill();
-                        }
-                    }
-                }
-
-                // 2. Draw Static Stars (zero CPU redraws)
-                for (let i = 0; i < stars.length; i++) {
-                    const s = stars[i];
-                    ctx.fillStyle = s.tint;
-                    ctx.globalAlpha = Math.min(1.0, Math.max(0.1, s.alpha));
-                    ctx.beginPath();
-                    ctx.arc(s.x, s.y, s.r, 0, 2 * Math.PI);
-                    ctx.fill();
-                }
-                ctx.globalAlpha = 1.0;
-
-                // 3. Crescent Moon Glow in Top-Right
-                const mx = width * 0.88;
-                const my = height * 0.14;
-                const moonGlow = ctx.createRadialGradient(mx, my, 4, mx, my, 45);
-                moonGlow.addColorStop(0, "rgba(254, 243, 199, 0.22)");
-                moonGlow.addColorStop(0.5, "rgba(224, 242, 254, 0.08)");
-                moonGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
-                ctx.fillStyle = moonGlow;
-                ctx.beginPath();
-                ctx.arc(mx, my, 45, 0, 2 * Math.PI);
-                ctx.fill();
-
-                // Moon Disc with subtle shadow to create a crescent
-                ctx.fillStyle = "rgba(254, 243, 199, 0.88)";
-                ctx.beginPath();
-                ctx.arc(mx, my, 12, 0, 2 * Math.PI);
-                ctx.fill();
-
-                ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
-                ctx.beginPath();
-                ctx.arc(mx + 5, my - 3, 11, 0, 2 * Math.PI);
-                ctx.fill();
-            }
+            source: WallpaperService.depthMaskPath ? ("file://" + WallpaperService.depthMaskPath) : ""
+            fillMode: WallpaperService.qmlFillMode
+            autoTransform: true
+            asynchronous: true
+            cache: true
+            smooth: true
+            opacity: status === Image.Ready ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         }
     }
 

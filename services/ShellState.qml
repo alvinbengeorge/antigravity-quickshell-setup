@@ -24,6 +24,8 @@ Singleton {
     property bool quakeOpen: false
     property bool fileManagerOpen: false
     property bool captureToolbarOpen: false
+    property bool hyprTunerOpen: false
+    property bool wallhavenOpen: false
     property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
     property bool teamsOpen: false
@@ -53,7 +55,6 @@ Singleton {
     property bool use24Hour: false
     property bool clockShowCalendar: true
     property string fontPreset: "cupertino"
-    property bool skyboxEnabled: false
     property bool liteMode: false
     property bool plasticMode: true
     property string glassStyle: "plastic" // "plastic" | "appleGlass" | "material"
@@ -92,7 +93,6 @@ Singleton {
     onClockShowCalendarChanged: Qt.callLater(root.saveShellSettings)
     onGlassButtonsChanged:      Qt.callLater(root.saveShellSettings)
     onGlassStyleChanged:        Qt.callLater(root.saveShellSettings)
-    onSkyboxEnabledChanged:     Qt.callLater(root.saveShellSettings)
     onDesktopClockVisibleChanged:        Qt.callLater(root.saveShellSettings)
     onDesktopAntigravityVisibleChanged:  Qt.callLater(root.saveShellSettings)
     onDesktopPullRequestsVisibleChanged: Qt.callLater(root.saveShellSettings)
@@ -115,7 +115,6 @@ Singleton {
             glassButtons: root.glassButtons,
             glassStyle: root.glassStyle,
             fontPreset: root.fontPreset,
-            skyboxEnabled: root.skyboxEnabled,
             desktopClockVisible: root.desktopClockVisible,
             desktopAntigravityVisible: root.desktopAntigravityVisible,
             desktopPullRequestsVisible: root.desktopPullRequestsVisible,
@@ -276,7 +275,6 @@ Singleton {
                             root.glassStyle = data.glassStyle;
                         }
                         if (typeof data.fontPreset === "string")   root.fontPreset = data.fontPreset;
-                        if (typeof data.skyboxEnabled === "boolean") root.skyboxEnabled = data.skyboxEnabled;
                         if (typeof data.desktopClockVisible === "boolean") root.desktopClockVisible = data.desktopClockVisible;
                         if (typeof data.desktopAntigravityVisible === "boolean") root.desktopAntigravityVisible = data.desktopAntigravityVisible;
                         if (typeof data.desktopPullRequestsVisible === "boolean") root.desktopPullRequestsVisible = data.desktopPullRequestsVisible;
@@ -511,6 +509,8 @@ Singleton {
         root.quakeOpen = false;
         root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
+        root.hyprTunerOpen = false;
+        root.wallhavenOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             DockerService.refresh();
@@ -546,6 +546,8 @@ Singleton {
         root.quakeOpen = false;
         root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
+        root.hyprTunerOpen = false;
+        root.wallhavenOpen = false;
         root.workflowsOpen = false;
             root.teamsOpen = false;
             WindowService.refresh();
@@ -596,6 +598,8 @@ Singleton {
         root.quakeOpen = false;
         root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
+        root.hyprTunerOpen = false;
+        root.wallhavenOpen = false;
         root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
         root.teamsOpen = false;
@@ -630,6 +634,18 @@ Singleton {
         root.captureToolbarOpen = next;
     }
 
+    function toggleHyprTuner() {
+        const next = !root.hyprTunerOpen;
+        if (next) root.closeAll();
+        root.hyprTunerOpen = next;
+    }
+
+    function toggleWallhaven() {
+        const next = !root.wallhavenOpen;
+        if (next) root.closeAll();
+        root.wallhavenOpen = next;
+    }
+
     function toggleShortcuts() {
         const next = !root.shortcutsOpen;
         if (next) root.closeAll();
@@ -657,6 +673,8 @@ Singleton {
         root.quakeOpen = false;
         root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
+        root.hyprTunerOpen = false;
+        root.wallhavenOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.teamsOpen = false;
@@ -903,6 +921,29 @@ Singleton {
     }
 
     IpcHandler {
+        target: "tuner"
+        function toggle(): void { root.toggleHyprTuner(); }
+        function show(): void { root.closeAll(); root.hyprTunerOpen = true; }
+        function hide(): void { root.hyprTunerOpen = false; }
+        function preset(name: string): void { HyprlandTunerService.applyPreset(name); }
+        function save(): void { HyprlandTunerService.save(); }
+    }
+
+    IpcHandler {
+        target: "wallhaven"
+        function toggle(): void { root.toggleWallhaven(); }
+        function show(): void { root.closeAll(); root.wallhavenOpen = true; }
+        function hide(): void { root.wallhavenOpen = false; }
+    }
+
+    IpcHandler {
+        target: "depthClock"
+        function toggle(): void { WallpaperService.toggleDepthClock(); }
+        function on(): void { WallpaperService.depthClockEnabled = true; }
+        function off(): void { WallpaperService.depthClockEnabled = false; }
+    }
+
+    IpcHandler {
         target: "agenda"
         function toggle(): void { root.clockShowCalendar = !root.clockShowCalendar; }
         function show(): void { root.clockShowCalendar = true; }
@@ -1088,13 +1129,6 @@ Singleton {
             root.fontPreset = nxt;
             Theme.fontPreset = nxt;
         }
-    }
-
-    IpcHandler {
-        target: "skybox"
-        function toggle(): void { root.skyboxEnabled = !root.skyboxEnabled; }
-        function on(): void { root.skyboxEnabled = true; }
-        function off(): void { root.skyboxEnabled = false; }
     }
 
     IpcHandler {

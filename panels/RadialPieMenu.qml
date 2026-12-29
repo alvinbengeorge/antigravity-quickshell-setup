@@ -45,7 +45,7 @@ PanelWindow {
             activeSlice = (ShellState.pieInitialSlice >= 0) ? ShellState.pieInitialSlice : -1;
             ShellState.pieInitialSlice = -1;
             cursorDist = (activeSlice >= 0) ? 140 : 0;
-            cursorAngle = (activeSlice >= 0) ? ((-90 + activeSlice * 45 + 360) % 360) : 0;
+            cursorAngle = (activeSlice >= 0) ? ((-90 + activeSlice * (360 / slices.length) + 360) % 360) : 0;
             isFiring = false;
             pieCanvas.requestPaint();
             Qt.callLater(() => {
@@ -134,7 +134,7 @@ PanelWindow {
             icon: "terminal",
             label: "QUICK SHELL DRAWER",
             shortLabel: "SHELL",
-            desc: "ipc call quake toggle",
+            desc: "SUPER + SHIFT + `",
             color: Theme.accentEmerald,
             action: function() {
                 ShellState.toggleQuake();
@@ -150,6 +150,18 @@ PanelWindow {
             color: Theme.accentRose,
             action: function() {
                 ShellState.toggleWallpaperThemeDialog();
+            }
+        },
+        {
+            id: "tuner",
+            num: "9",
+            icon: "sliders",
+            label: "COMPOSITOR TUNER",
+            shortLabel: "TUNER",
+            desc: "SUPER + SHIFT + T",
+            color: Theme.accentSky,
+            action: function() {
+                ShellState.toggleHyprTuner();
             }
         }
     ]
@@ -211,9 +223,9 @@ PanelWindow {
         } else if (dist > 260) {
             pieWindow.activeSlice = -1; // Outside wheel bounds
         } else {
-            // Formula: Math.floor(((deg + 112.5) % 360) / 45)
-            const sliceIdx = Math.floor(((deg + 112.5) % 360) / 45);
-            pieWindow.activeSlice = Math.min(7, Math.max(0, sliceIdx));
+            const step = 360 / slices.length;
+            const sliceIdx = Math.floor(((deg + 90 + step / 2 + 360) % 360) / step);
+            pieWindow.activeSlice = Math.min(slices.length - 1, Math.max(0, sliceIdx));
         }
         pieCanvas.requestPaint();
     }
@@ -265,6 +277,7 @@ PanelWindow {
         Keys.onDigit6Pressed: pieWindow.executeSlice(5)
         Keys.onDigit7Pressed: pieWindow.executeSlice(6)
         Keys.onDigit8Pressed: pieWindow.executeSlice(7)
+        Keys.onDigit9Pressed: pieWindow.executeSlice(8)
 
         Keys.onUpPressed: { pieWindow.activeSlice = 0; pieCanvas.requestPaint(); }
         Keys.onRightPressed: { pieWindow.activeSlice = 2; pieCanvas.requestPaint(); }
@@ -302,11 +315,13 @@ PanelWindow {
                 const cy = height / 2;
                 const R = 210;
                 const r = 74;
-                const halfSpan = (20.5 * Math.PI) / 180;
+                const count = pieWindow.slices.length;
+                const stepDeg = 360 / count;
+                const halfSpan = ((stepDeg / 2 - 2.0) * Math.PI) / 180;
 
-                // 1. Draw 8 annular segments
-                for (let i = 0; i < 8; i++) {
-                    const centerAngle = ((-90 + i * 45) * Math.PI) / 180;
+                // 1. Draw annular segments
+                for (let i = 0; i < count; i++) {
+                    const centerAngle = ((-90 + i * stepDeg) * Math.PI) / 180;
                     const startAngle = centerAngle - halfSpan;
                     const endAngle = centerAngle + halfSpan;
                     const isActive = (i === pieWindow.activeSlice);
@@ -344,9 +359,9 @@ PanelWindow {
                 ctx.strokeStyle = Qt.rgba(255, 255, 255, 0.08);
                 ctx.stroke();
 
-                // 3. Orbit Tick marks at 45 degree intervals
-                for (let j = 0; j < 8; j++) {
-                    const angle = ((-90 + j * 45) * Math.PI) / 180;
+                // 3. Orbit Tick marks at even slice intervals
+                for (let j = 0; j < count; j++) {
+                    const angle = ((-90 + j * stepDeg) * Math.PI) / 180;
                     const t1x = cx + (R + 18) * Math.cos(angle);
                     const t1y = cy + (R + 18) * Math.sin(angle);
                     const t2x = cx + (R + 26) * Math.cos(angle);
@@ -383,8 +398,8 @@ PanelWindow {
                 width: 76
                 height: 56
 
-                readonly property real angleRad: ((-90 + index * 45) * Math.PI) / 180
-                property real radiusDist: (index === pieWindow.activeSlice) ? 146 : 142
+                readonly property real angleRad: ((-90 + index * (360 / pieWindow.slices.length)) * Math.PI) / 180
+                property real radiusDist: (index === pieWindow.activeSlice) ? 154 : 150
                 readonly property bool isActive: (index === pieWindow.activeSlice)
 
                 x: (pieContainer.width / 2) + radiusDist * Math.cos(angleRad) - width / 2
@@ -434,7 +449,7 @@ PanelWindow {
                         Layout.alignment: Qt.AlignHCenter
                         text: modelData.shortLabel
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: 8
                         font.bold: true
                         color: isActive ? modelData.color : Theme.textSecondary
                     }
@@ -558,7 +573,7 @@ PanelWindow {
                 Text {
                     visible: pieWindow.activeSlice < 0
                     Layout.alignment: Qt.AlignHCenter
-                    text: "Flick or keys 1–8"
+                    text: "Flick or keys 1–" + pieWindow.slices.length
                     font.family: Theme.fontMono
                     font.pixelSize: 8
                     color: Theme.accentAmber

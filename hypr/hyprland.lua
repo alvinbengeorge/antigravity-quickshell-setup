@@ -51,7 +51,9 @@ hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("ILLOGICAL_IMPULSE_VIRTUAL_ENV", "/home/alvin/.local/state/quickshell/venv")
 hl.env("qsConfig", "antigravity")
-hl.env("GTK_THEME", "Adwaita-dark")
+-- Dynamic GTK & Qt Theming (avoid hardcoding GTK_THEME so gsettings + gtk.css apply)
+hl.env("QT_QPA_PLATFORM", "wayland;xcb")
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 
 -------------------
 ---- AUTOSTART ----
@@ -212,6 +214,7 @@ local mainMod = "SUPER"
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + grave", hl.dsp.exec_cmd("~/.config/hypr/scripts/scratchpad.sh"))
+hl.bind(mainMod .. " + SHIFT + grave", hl.dsp.exec_cmd("qs -c antigravity ipc call quake toggle"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("qs -c antigravity ipc call fileManager toggle"))
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("google-chrome || brave-browser || chromium"))
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("kitty -e btop"))
@@ -239,6 +242,7 @@ hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("qs -c antigravity ipc call antigravi
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock"))
 hl.bind(mainMod .. " + SHIFT + L", hl.dsp.exec_cmd("qs -c antigravity ipc call liteMode toggle"))
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("qs -c antigravity ipc call systemMonitor toggle"))
+hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("qs -c antigravity ipc call tuner toggle"))
 hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.config/hypr/scripts/launch-shell.sh"))
 
 -- Screenshots
@@ -288,3 +292,6 @@ hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl set 5%-"),       
 -- Mouse Binds
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+-- Load live-saved Compositor Tuner overrides (if created by Quickshell)
+pcall(dofile, os.getenv("HOME") .. "/.config/hypr/antigravity-tuner.lua")

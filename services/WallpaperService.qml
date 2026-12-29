@@ -21,6 +21,10 @@ Singleton {
     property int autoSwitchSeconds: 0 // 0 = OFF, 30, 60, 300, 600, 900
     property string atmosphereMode: "off" // "off", "aurora", "rain", "motes"
     property bool mediaArtOverride: false
+    property bool depthClockEnabled: false
+    property string depthMaskPath: ""
+    property string depthEngine: ""
+    property bool depthBusy: false
     property bool liteModeActive: false
     readonly property bool parallaxActive: parallaxEnabled && !liteModeActive
 
@@ -107,6 +111,7 @@ Singleton {
             wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
             wpAdapter.atmosphereMode = root.atmosphereMode;
             wpAdapter.mediaArtOverride = root.mediaArtOverride;
+            wpAdapter.depthClockEnabled = root.depthClockEnabled;
             wpWriteTimer.restart();
         }
 
@@ -121,6 +126,7 @@ Singleton {
             property int autoSwitchSeconds: 0
             property string atmosphereMode: "off"
             property bool mediaArtOverride: false
+            property bool depthClockEnabled: false
         }
     }
 
@@ -135,6 +141,7 @@ Singleton {
         wpAdapter.autoSwitchSeconds = root.autoSwitchSeconds;
         wpAdapter.atmosphereMode = root.atmosphereMode;
         wpAdapter.mediaArtOverride = root.mediaArtOverride;
+        wpAdapter.depthClockEnabled = root.depthClockEnabled;
         wpWriteTimer.restart();
     }
 
@@ -146,6 +153,10 @@ Singleton {
     onAutoSwitchSecondsChanged: saveState()
     onAtmosphereModeChanged: saveState()
     onMediaArtOverrideChanged: saveState()
+    onDepthClockEnabledChanged: {
+        saveState();
+        if (root.depthClockEnabled) Qt.callLater(refreshDepthMask);
+    }
     onFitModeChanged: {
         saveState();
         Qt.callLater(refreshLumaGrid);
@@ -157,6 +168,48 @@ Singleton {
         }
         Theme.syncHyprlock();
         Qt.callLater(refreshLumaGrid);
+        // Clear stale cutout immediately so old wallpaper foreground never ghosts onto the new one
+        root.depthMaskPath = "";
+        if (root.depthClockEnabled) Qt.callLater(refreshDepthMask);
+    }
+
+    function toggleDepthClock() {
+        root.depthClockEnabled = !root.depthClockEnabled;
+    }
+
+    function refreshDepthMask() {
+        const wp = root.currentWallpaper;
+        root.depthMaskPath = "";
+        if (!root.depthClockEnabled || !wp || wp.length === 0) {
+            return;
+        }
+        depthProc.running = false;
+        root.depthBusy = true;
+        depthProc.command = [
+            "bash", "-c",
+            "PY=\"$HOME/.local/share/quickshell/depth-venv/bin/python\"; [ -x \"$PY\" ] || PY=\"python3\"; exec \"$PY\" \"$1\" \"$2\"",
+            "_",
+            Quickshell.env("HOME") + "/.config/quickshell/antigravity/scripts/generate_depth_mask.py",
+            wp
+        ];
+        depthProc.running = true;
+    }
+
+    Process {
+        id: depthProc
+        running: false
+        stdout: StdioCollector { id: depthOut }
+        onExited: exitCode => {
+            root.depthBusy = false;
+            if (exitCode !== 0) return;
+            try {
+                const res = JSON.parse(depthOut.text.trim());
+                if (res && res.path) {
+                    root.depthMaskPath = res.path;
+                    root.depthEngine = res.engine || "";
+                }
+            } catch (e) {}
+        }
     }
 
     readonly property bool showingMediaArt: root.mediaArtOverride && MediaService.hasMedia && MediaService.trackArtLocalPath.length > 0

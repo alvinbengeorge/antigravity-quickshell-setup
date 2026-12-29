@@ -2117,7 +2117,7 @@ PanelWindow {
                                     scale: playMediaM.pressed ? 0.88 : (playMediaM.containsMouse ? 1.07 : 1.0)
                                     Behavior on scale { SpringAnimation { spring: 5.5; damping: 0.42 } }
 
-                                    RotationAnimator on rotationDeg {
+                                    NumberAnimation on rotationDeg {
                                         from: 0; to: 360
                                         duration: 14000
                                         loops: Animation.Infinite

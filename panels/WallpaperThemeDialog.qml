@@ -186,9 +186,10 @@ PanelWindow {
             else if (settingIndex === 1) Theme.toggleFromMediaArt(MediaService.trackArtLocalPath);
             else if (settingIndex === 2) WallpaperService.toggleMediaArtOverride();
             else if (settingIndex === 3) WallpaperService.toggleGradient();
-            else if (settingIndex === 4) ShellState.toggleSkybox();
-            else if (settingIndex === 5) cycleFitMode();
-            else if (settingIndex === 6) WallpaperService.toggleParallax();
+            else if (settingIndex === 4) cycleFitMode();
+            else if (settingIndex === 5) WallpaperService.toggleParallax();
+            else if (settingIndex === 6) WallpaperService.toggleDepthClock();
+            else if (settingIndex === 7) ShellState.toggleWallhaven();
         } else if (activeFloor === 1) {
             const wps = WallpaperService.wallpapers || [];
             if (wps.length > 0 && wallpaperIndex >= 0 && wallpaperIndex < wps.length) {
@@ -222,7 +223,7 @@ PanelWindow {
 
     function moveHorizontal(delta) {
         if (activeFloor === 0) {
-            settingIndex = (settingIndex + delta + 7) % 7;
+            settingIndex = (settingIndex + delta + 8) % 8;
         } else if (activeFloor === 1) {
             const len = (WallpaperService.wallpapers || []).length;
             if (len > 0) wallpaperIndex = (wallpaperIndex + delta + len) % len;
@@ -363,21 +364,27 @@ PanelWindow {
                             },
                             {
                                 idx: 4,
-                                label: ShellState.skyboxEnabled ? "Skybox: ON" : "Skybox: OFF",
-                                active: ShellState.skyboxEnabled,
-                                accent: Theme.accentAmber
-                            },
-                            {
-                                idx: 5,
                                 label: `Fit: ${root.fitLabel(WallpaperService.fitMode)}`,
                                 active: true,
                                 accent: Theme.accentSky
                             },
                             {
-                                idx: 6,
+                                idx: 5,
                                 label: WallpaperService.parallaxEnabled ? "Parallax: ON" : "Parallax: OFF",
                                 active: WallpaperService.parallaxEnabled,
                                 accent: Theme.accentViolet
+                            },
+                            {
+                                idx: 6,
+                                label: WallpaperService.depthClockEnabled ? "Depth: ON" : "Depth: OFF",
+                                active: WallpaperService.depthClockEnabled,
+                                accent: Theme.accentCyan
+                            },
+                            {
+                                idx: 7,
+                                label: "Wallhaven ↗",
+                                active: false,
+                                accent: Theme.accentSky
                             }
                         ]
                         delegate: Rectangle {

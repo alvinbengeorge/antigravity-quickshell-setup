@@ -123,6 +123,7 @@ PanelWindow {
 
             ColumnLayout {
                 id: cardCol
+                z: 5
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
@@ -272,6 +273,7 @@ PanelWindow {
                     // Center: Iconic GNOME Circular Shutter / Record Button
                     Item {
                         id: shutterHit
+                        z: 10
                         anchors.centerIn: parent
                         width: 66
                         height: 66
@@ -306,8 +308,10 @@ PanelWindow {
 
                         MouseArea {
                             id: shutterMouse
+                            z: 10
                             anchors.fill: parent
                             hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: capWin.fireCapture()
                         }

@@ -172,7 +172,7 @@ Singleton {
             "TMP=\"/tmp/qs_shot_$$.png\"\n" +
             "trap 'rm -f \"$TMP\"' EXIT\n" +
             "if [ \"$MODE\" = \"region\" ]; then\n" +
-            "  GEOM=$(slurp -d -b '#00000066' -c '#38bdf8ff' -s '#38bdf814' -w 2 2>/dev/null) || exit 2\n" +
+            "  GEOM=$(slurp -d -b '#00000066' -c '#38bdf8ff' -s '#38bdf814' -w 2 </dev/null 2>/dev/null) || exit 2\n" +
             "  [ -z \"$GEOM\" ] && exit 2\n" +
             "  grim -g \"$GEOM\" \"$TMP\" || exit 1\n" +
             "elif [ \"$MODE\" = \"window\" ]; then\n" +
@@ -229,7 +229,7 @@ Singleton {
             "set -o pipefail\n" +
             "TMP=\"/tmp/qs_ocr_$$.png\"\n" +
             "trap 'rm -f \"$TMP\"' EXIT\n" +
-            "GEOM=$(slurp -d -b '#00000066' -c '#a78bfaff' -s '#a78bfa1a' -w 2 2>/dev/null) || exit 2\n" +
+            "GEOM=$(slurp -d -b '#00000066' -c '#a78bfaff' -s '#a78bfa1a' -w 2 </dev/null 2>/dev/null) || exit 2\n" +
             "[ -z \"$GEOM\" ] && exit 2\n" +
             "grim -g \"$GEOM\" \"$TMP\" || exit 1\n" +
             "TEXT=$(tesseract \"$TMP\" - --psm 6 2>/dev/null | sed 's/[[:space:]]*$//')\n" +
@@ -271,7 +271,7 @@ Singleton {
             "mkdir -p \"$1\"\n" +
             "MODE=\"$2\"\n" +
             "if [ \"$MODE\" = \"region\" ]; then\n" +
-            "  GEOM=$(slurp -d -b '#00000066' -c '#ef4444ff' -s '#ef44441a' -w 2 2>/dev/null) || exit 2\n" +
+            "  GEOM=$(slurp -d -b '#00000066' -c '#ef4444ff' -s '#ef44441a' -w 2 </dev/null 2>/dev/null) || exit 2\n" +
             "  [ -z \"$GEOM\" ] && exit 2\n" +
             "  printf 'GEOM:%s' \"$GEOM\"\n" +
             "else\n" +

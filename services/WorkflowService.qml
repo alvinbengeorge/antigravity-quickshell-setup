@@ -54,7 +54,6 @@ Singleton {
         { cmd: "font cupertino",            desc: "Font: Cupertino" },
         { cmd: "font nordic",               desc: "Font: Nordic" },
         { cmd: "font google",               desc: "Font: Google" },
-        { cmd: "skybox toggle",             desc: "Toggle 3D Skybox" },
         { cmd: "plastic toggle",            desc: "Toggle Liquid Glass" },
         { cmd: "liteMode toggle",           desc: "Toggle Lite Mode" },
         { cmd: "liteMode enable",           desc: "Enable Lite Mode" },

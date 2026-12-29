@@ -75,6 +75,8 @@ ShellRoot {
     QuakeDrawer {}
     FileManager {}
     CaptureToolbar {}
+    HyprlandTuner {}
+    WallhavenBrowser {}
 
     // Multi-screen On-Screen Display (OSD) Pill
     Variants {
