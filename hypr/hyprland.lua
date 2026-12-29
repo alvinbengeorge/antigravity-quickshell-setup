@@ -6,11 +6,11 @@
 ------------------
 ---- MONITORS ----
 ------------------
--- eDP-1 (1920x1080@60.06 @ 1920x0):
+-- eDP-1 (1920x1080@60.06 @ -1920x0):
 hl.monitor({
     output   = "eDP-1",
     mode     = "1920x1080@60.06",
-    position = "1920x0",
+    position = "-1920x0",
     scale    = 1,
 })
 
@@ -243,7 +243,7 @@ hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.config/hypr/scripts/launc
 
 -- Screenshots
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
-hl.bind("PRINT", hl.dsp.exec_cmd("grim -g \"$(slurp)\" ~/Pictures/screenshot-$(date +'%Y-%m-%d-%H%M%S').png"))
+hl.bind("PRINT", hl.dsp.exec_cmd("qs -c antigravity ipc call capture toggle"))
 hl.bind(mainMod .. " + PRINT", hl.dsp.exec_cmd("grim ~/Pictures/screenshot-$(date +'%Y-%m-%d-%H%M%S').png"))
 
 -- Window Actions

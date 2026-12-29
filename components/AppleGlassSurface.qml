@@ -39,15 +39,56 @@ Item {
         clip: true
         visible: false
 
+        // Base background color (only in Gradient mode so dark theme base never bleeds behind bright images)
+        Rectangle {
+            anchors.fill: parent
+            visible: WallpaperService.showingGradient
+            color: Theme.bgBase
+            Behavior on color { ColorAnimation { duration: 800 } }
+        }
+
+        // Procedural Ambient Glow Orbs (shown in Gradient mode, synced parallax)
+        Item {
+            anchors.fill: parent
+            visible: WallpaperService.showingGradient && !ShellState.liteMode
+            transform: Translate {
+                x: -WallpaperService.animParallaxX * 14
+                y: -WallpaperService.animParallaxY * 10
+            }
+
+            Rectangle {
+                width: wpBackdropStage.width * 0.75
+                height: wpBackdropStage.height * 0.75
+                radius: width / 2
+                x: -width * 0.2
+                y: -height * 0.2
+                color: Theme.accentViolet
+                opacity: 0.14
+                Behavior on color { ColorAnimation { duration: 1200 } }
+            }
+
+            Rectangle {
+                width: wpBackdropStage.width * 0.75
+                height: wpBackdropStage.height * 0.75
+                radius: width / 2
+                x: wpBackdropStage.width - width * 0.8
+                y: wpBackdropStage.height - height * 0.8
+                color: Theme.accentSky
+                opacity: 0.12
+                Behavior on color { ColorAnimation { duration: 1200 } }
+            }
+        }
+
         Image {
             id: wpBackdropImage
             anchors.fill: parent
+            visible: !WallpaperService.showingGradient && WallpaperService.currentWallpaper.length > 0
             source: WallpaperService.currentWallpaper ? ("file://" + WallpaperService.currentWallpaper) : ""
             fillMode: WallpaperService.qmlFillMode
             autoTransform: true
             scale: WallpaperService.parallaxActive ? 1.08 : 1.0
-            asynchronous: true
-            cache: true
+            asynchronous: false
+            cache: !WallpaperService.showingMediaArt
             smooth: true
 
             Behavior on scale {

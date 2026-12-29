@@ -223,6 +223,7 @@ PanelWindow {
                 model: [
                     { id: "wp",       label: "Wallpaper & Theme",      icon: "palette",       badge: "" },
                     { id: "fm",       label: "File Manager",           icon: "folder",        badge: "" },
+                    { id: "capture",  label: "Capture & Record",       icon: "image",         badge: CaptureService.isRecording ? "REC" : "" },
                     { id: "quake",    label: "Quick Shell Drawer",     icon: "terminal",      badge: "" },
                     { id: "nextWp",   label: "Next Wallpaper",         icon: "chevron-right", badge: "" },
                     { id: "parallax",   label: "3D Parallax",            icon: "layers",        badge: WallpaperService.parallaxEnabled ? "ON" : "OFF" },
@@ -283,6 +284,9 @@ PanelWindow {
                             } else if (modelData.id === "fm") {
                                 ShellState.closeDesktopMenu();
                                 ShellState.toggleFileManager();
+                            } else if (modelData.id === "capture") {
+                                ShellState.closeDesktopMenu();
+                                ShellState.toggleCaptureToolbar();
                             } else if (modelData.id === "quake") {
                                 ShellState.closeDesktopMenu();
                                 ShellState.toggleQuake();

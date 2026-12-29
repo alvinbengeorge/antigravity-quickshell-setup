@@ -23,6 +23,7 @@ Singleton {
     property bool runnerOpen: false
     property bool quakeOpen: false
     property bool fileManagerOpen: false
+    property bool captureToolbarOpen: false
     property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
     property bool teamsOpen: false
@@ -509,6 +510,7 @@ Singleton {
             root.runnerOpen = false;
         root.quakeOpen = false;
         root.fileManagerOpen = false;
+        root.captureToolbarOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             DockerService.refresh();
@@ -543,6 +545,7 @@ Singleton {
             root.runnerOpen = false;
         root.quakeOpen = false;
         root.fileManagerOpen = false;
+        root.captureToolbarOpen = false;
         root.workflowsOpen = false;
             root.teamsOpen = false;
             WindowService.refresh();
@@ -592,6 +595,7 @@ Singleton {
         root.runnerOpen = false;
         root.quakeOpen = false;
         root.fileManagerOpen = false;
+        root.captureToolbarOpen = false;
         root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
         root.teamsOpen = false;
@@ -620,6 +624,12 @@ Singleton {
         root.fileManagerOpen = next;
     }
 
+    function toggleCaptureToolbar() {
+        const next = !root.captureToolbarOpen;
+        if (next) root.closeAll();
+        root.captureToolbarOpen = next;
+    }
+
     function toggleShortcuts() {
         const next = !root.shortcutsOpen;
         if (next) root.closeAll();
@@ -646,6 +656,7 @@ Singleton {
             root.runnerOpen = false;
         root.quakeOpen = false;
         root.fileManagerOpen = false;
+        root.captureToolbarOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
             root.teamsOpen = false;
@@ -875,6 +886,20 @@ Singleton {
         function show(): void { root.closeAll(); root.fileManagerOpen = true; }
         function hide(): void { root.fileManagerOpen = false; }
         function open(dir: string): void { root.closeAll(); FileManagerService.navigate(dir); root.fileManagerOpen = true; }
+    }
+
+    IpcHandler {
+        target: "capture"
+        function toggle(): void { root.toggleCaptureToolbar(); }
+        function show(): void { root.closeAll(); root.captureToolbarOpen = true; }
+        function hide(): void { root.captureToolbarOpen = false; }
+        function region(): void { CaptureService.trigger("region"); }
+        function window(): void { CaptureService.trigger("window"); }
+        function screen(): void { CaptureService.trigger("screen"); }
+        function ocr(): void { CaptureService.trigger("ocr"); }
+        function record(): void { CaptureService.trigger("recRegion"); }
+        function recordScreen(): void { CaptureService.trigger("recScreen"); }
+        function stop(): void { CaptureService.stopRecording(); }
     }
 
     IpcHandler {

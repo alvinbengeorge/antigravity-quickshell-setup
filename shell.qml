@@ -74,6 +74,7 @@ ShellRoot {
     RadialPieMenu {}
     QuakeDrawer {}
     FileManager {}
+    CaptureToolbar {}
 
     // Multi-screen On-Screen Display (OSD) Pill
     Variants {

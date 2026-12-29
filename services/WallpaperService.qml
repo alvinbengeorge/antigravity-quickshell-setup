@@ -159,8 +159,11 @@ Singleton {
         Qt.callLater(refreshLumaGrid);
     }
 
+    readonly property bool showingMediaArt: root.mediaArtOverride && MediaService.hasMedia && MediaService.trackArtLocalPath.length > 0
+    readonly property bool showingGradient: !root.showingMediaArt && root.mode === "gradient"
+
     readonly property string currentWallpaper: {
-        if (root.mediaArtOverride && MediaService.hasMedia && MediaService.trackArtLocalPath.length > 0) {
+        if (root.showingMediaArt) {
             return MediaService.trackArtLocalPath;
         }
         if (root.mode === "theme") {

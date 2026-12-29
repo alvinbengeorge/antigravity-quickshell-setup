@@ -105,7 +105,7 @@ PanelWindow {
     Item {
         id: crossFadeLayer
         anchors.fill: parent
-        visible: WallpaperService.mode !== "gradient" && WallpaperService.currentWallpaper.length > 0
+        visible: !WallpaperService.showingGradient && WallpaperService.currentWallpaper.length > 0
         scale: root.parallaxActive ? 1.08 : 1.0
 
         Behavior on scale {

@@ -82,6 +82,7 @@ PanelWindow {
             spacing: 8
 
             FocusStatusPill {}
+            RecordingPill {}
             DnfPill {}
             SystemPill {}
             ClockPill {}
