@@ -1096,8 +1096,15 @@ fn build_qt_colors_conf(p: &Palette) -> String {
 
 fn build_qtct_conf(scheme_path: &Path) -> String {
     let sp = scheme_path.to_string_lossy();
+    let icon_theme = if Path::new("/usr/share/icons/Papirus-Dark").is_dir() {
+        "Papirus-Dark"
+    } else if Path::new("/usr/share/icons/breeze-dark").is_dir() {
+        "breeze-dark"
+    } else {
+        "Adwaita"
+    };
     format!(
-        "[Appearance]\ncolor_scheme_path={sp}\ncustom_palette=true\nicon_theme=Papirus-Dark\nstyle=Fusion\n"
+        "[Appearance]\ncolor_scheme_path={sp}\ncustom_palette=true\nicon_theme={icon_theme}\nstyle=Fusion\n"
     )
 }
 
@@ -1113,12 +1120,7 @@ fn apply_qt_theme(palette: &Palette) {
         let _ = fs::write(&colors_path, &colors_conf);
 
         let main_conf = home.join(format!(".config/{ver}/{ver}.conf"));
-        if !main_conf.exists() {
-            let _ = fs::write(&main_conf, build_qtct_conf(&colors_path));
-        } else {
-            update_ini_file(&main_conf, "color_scheme_path", &colors_path.to_string_lossy());
-            update_ini_file(&main_conf, "custom_palette", "true");
-        }
+        let _ = fs::write(&main_conf, build_qtct_conf(&colors_path));
     }
 
     // Write Kvantum color override so installing Kvantum works immediately too

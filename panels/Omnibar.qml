@@ -742,7 +742,9 @@ PanelWindow {
                                         width: isSelected ? 24 : 20
                                         height: isSelected ? 24 : 20
                                         fillMode: Image.PreserveAspectFit
-                                        asynchronous: true
+                                        asynchronous: false
+                                        sourceSize.width: 48
+                                        sourceSize.height: 48
                                         visible: modelData.kind === "app" && Boolean(modelData.data && modelData.data.icon)
                                         source: (modelData.kind === "app" && modelData.data && modelData.data.icon) ? Quickshell.iconPath(modelData.data.icon, true) : ""
                                     }
@@ -988,7 +990,9 @@ PanelWindow {
                                     width: 72
                                     height: 72
                                     fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
+                                    asynchronous: false
+                                    sourceSize.width: 144
+                                    sourceSize.height: 144
                                     source: (parent.parent.parent.sel && parent.parent.parent.sel.data && parent.parent.parent.sel.data.icon) ? Quickshell.iconPath(parent.parent.parent.sel.data.icon, true) : ""
                                 }
                                 Text {

@@ -98,7 +98,13 @@ Singleton {
             if (wpAdapter.mediaArtOverride !== undefined) {
                 root.mediaArtOverride = wpAdapter.mediaArtOverride;
             }
+            if (wpAdapter.depthClockEnabled !== undefined) {
+                root.depthClockEnabled = wpAdapter.depthClockEnabled;
+            }
             root.isLoaded = true;
+            if (root.depthClockEnabled) {
+                Qt.callLater(refreshDepthMask);
+            }
         }
         onLoadFailed: error => {
             root.isLoaded = true;
@@ -398,6 +404,11 @@ Singleton {
                 } catch(e) {}
             }
         }
+    }
+
+    function refreshWallpapers() {
+        scanProc.running = false;
+        scanProc.running = true;
     }
 
     // Auto-discover wallpapers from ~/Pictures/Wallpapers

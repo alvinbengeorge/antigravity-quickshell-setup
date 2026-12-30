@@ -134,8 +134,8 @@ Singleton {
             if (exitCode === 0) {
                 const dest = dlOut.text.trim();
                 if (dest.length > 0) {
-                    WallpaperService.refreshWallpapers();
                     WallpaperService.setWallpaper(dest);
+                    WallpaperService.refreshWallpapers();
                     Quickshell.execDetached(["notify-send", "-a", "Antigravity Wallhaven", "Wallpaper Applied", dest.split("/").pop()]);
                 }
             } else {

@@ -287,19 +287,37 @@ PanelWindow {
         z: 3
         visible: WallpaperService.depthClockEnabled && !ShellState.liteMode
 
-        property string timeStr: Qt.formatTime(new Date(), ShellState.use24Hour ? "HH:mm" : "h:mm")
-        property string dateStr: Qt.formatDate(new Date(), "dddd • MMMM d").toUpperCase()
+        property string timeStr: ""
+        property string dateStr: ""
+
+        function updateClock() {
+            const now = new Date();
+            const h24 = now.getHours();
+            const mins = String(now.getMinutes()).padStart(2, "0");
+            if (ShellState.use24Hour) {
+                depthClockLayer.timeStr = String(h24).padStart(2, "0") + ":" + mins;
+            } else {
+                const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+                depthClockLayer.timeStr = String(h12) + ":" + mins;
+            }
+            depthClockLayer.dateStr = Qt.formatDate(now, "dddd • MMMM d").toUpperCase();
+        }
+
+        Component.onCompleted: updateClock()
+
+        Connections {
+            target: ShellState
+            function onUse24HourChanged() {
+                depthClockLayer.updateClock();
+            }
+        }
 
         Timer {
             interval: 15000
             running: depthClockLayer.visible
             repeat: true
             triggeredOnStart: true
-            onTriggered: {
-                const now = new Date();
-                depthClockLayer.timeStr = Qt.formatTime(now, ShellState.use24Hour ? "HH:mm" : "h:mm");
-                depthClockLayer.dateStr = Qt.formatDate(now, "dddd • MMMM d").toUpperCase();
-            }
+            onTriggered: depthClockLayer.updateClock()
         }
 
         Column {
