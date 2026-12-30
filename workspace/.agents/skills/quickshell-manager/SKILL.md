@@ -154,7 +154,7 @@ qs -c antigravity ipc call antigravity toggle           # Toggle HUD (Super + A 
 qs -c antigravity ipc call search toggle                # Toggle App Launcher (Super + Space / Super + Slash)
 qs -c antigravity ipc call session toggle               # Toggle Power Menu (Super + X / Super + Escape)
 qs -c antigravity ipc call omnibar toggle               # Toggle Omnibar Command Palette (Super + K)
-qs -c antigravity ipc call pie toggle                   # Toggle 8-Slice Radial Pie Menu (Super + G)
+qs -c antigravity ipc call pie toggle                   # Toggle 9-Slice Radial Pie Menu (Super + G)
 qs -c antigravity ipc call clipboard toggle             # Toggle Clipboard History Manager (Super + V)
 qs -c antigravity ipc call docker toggle                # Toggle Docker Container Manager (Super + D)
 qs -c antigravity ipc call runner toggle                # Toggle Task Runner Modal (Super + R)
@@ -162,7 +162,13 @@ qs -c antigravity ipc call windowSwitcher toggle        # Toggle Mission Control
 qs -c antigravity ipc call systemMonitor toggle         # Toggle System Resource Monitor (Super + Shift + M)
 qs -c antigravity ipc call fileManager toggle           # Toggle Left-Side File Manager Drawer (Super + E)
 qs -c antigravity ipc call fileManager open <dir>       # Open File Manager at specific directory
-qs -c antigravity ipc call quake toggle                 # Toggle Quick Shell / Quake Drop-Down Drawer
+qs -c antigravity ipc call quake toggle                 # Toggle Quick Shell / Quake Drop-Down Drawer (Super + Shift + `)
+qs -c antigravity ipc call capture toggle               # Toggle GNOME-Style Capture & Record Toolbar (PrintScreen)
+qs -c antigravity ipc call capture region|window|screen|ocr|record|recordScreen|stop
+qs -c antigravity ipc call tuner toggle                 # Toggle Live Hyprland Compositor Tuner (Super + Shift + T)
+qs -c antigravity ipc call tuner preset <clean|bento|sharp|dreamy>
+qs -c antigravity ipc call wallhaven toggle             # Toggle In-Shell Wallhaven Browser
+qs -c antigravity ipc call depthClock toggle            # Toggle Depth-Layered Clock Behind Subject
 qs -c antigravity ipc call focus toggle                 # Toggle Focus / Pomodoro Timer Widget
 qs -c antigravity ipc call focus start <minutes>        # Start timed Focus session (Auto-DND sync)
 qs -c antigravity ipc call visualizer toggle            # Toggle bottom audio edge-glow shader
@@ -239,6 +245,15 @@ qs -c antigravity ipc call theme set <themeKey>        # Set theme (e.g. deepspa
 - **Bottom Audio Edge Glow (`desktop/audio_edge_glow.frag` → `.qsb`, `desktop/DesktopVisualizer.qml`)**: Click-through bottom-edge theme-aware ribbon driven by `bin/audio_beat_tracker` (32-band Rust FFT + `b0..b3`). Note: do a full `pkill -x quickshell; qs -c antigravity -d` after recompiling `.qsb` shaders to flush Qt6's shader cache.
 - **CPU / Temp / `GPU0` Pill & Monitor (`bar/SystemPill.qml`, `panels/SystemMonitor.qml`, `rust/src/tools/fast_system_stats.rs`)**: Reports `cpu_temp` (`coretemp`/`k10temp`/`zenpower`/`acpitz`) and `gpu0_percent`/`gpu0_mhz` (AMD `gpu_busy_percent` or Intel `i915`/`xe`). Keep light-backdrop adaptive tokens scoped to the exact frosted surface (e.g., `headerPillCard` in `SystemMonitor.qml`) so dark scrims aren't accidentally painted with dark text.
 - **Material 3 Expressive (`components/MaterialShape.qml`)**: Pixel geometric shapes (`cookie12`, `cookie8`, `cookie6`, `clover`, `squircle`) gated strictly on `ShellState.materialEnabled`.
+
+### 9. Capture Toolbar, Compositor Tuner, Wallhaven, Depth Clock & System Theme Sync
+- **Capture & Record (`services/CaptureService.qml`, `panels/CaptureToolbar.qml`, `bar/RecordingPill.qml`)**: Bound to **`PrintScreen`**. Supports `Selection`, `Window`, `Screen`, `OCR` (`tesseract`), and `wf-recorder` video with `swappy`/`satty` edit button in the post-capture toast. **Critical rule:** pass `</dev/null` to `slurp` inside `Quickshell.Io.Process` (otherwise `slurp` blocks forever in `anon_pipe_read` waiting for EOF).
+- **Hyprland Compositor Tuner (`services/HyprlandTunerService.qml`, `panels/HyprlandTuner.qml`)**: Bound to **`SUPER + SHIFT + T`** and Radial slice **#9**. Live `hyprctl --batch "keyword ..."` previews with presets (`clean`/`bento`/`sharp`/`dreamy`), Revert, and persistent save to `~/.config/hypr/antigravity-tuner.lua` (`pcall(dofile, ...)`).
+- **Wallhaven Browser (`services/WallhavenService.qml`, `panels/WallhavenBrowser.qml`)**: Live SFW 1080p+ browser; downloads to `~/Pictures/Wallpapers/` and calls `WallpaperService.setWallpaper(dest)` + `WallpaperService.refreshWallpapers()`.
+- **Depth Clock (`scripts/generate_depth_mask.py`, `desktop/DesktopWallpaper.qml`)**: 3-layer sandwich using **`rembg`** (`isnet-general-use`, ~170 MB) in isolated Python 3.12 `uv` venv (`~/.local/share/quickshell/depth-venv`, pinned **`numpy==2.2.6`** for `numba` compatibility; never use `rembg 2.0.98`'s 977 MB `bria-rmbg` default). Clears `depthMaskPath = ""` immediately on wallpaper switch; uses explicit 12H/24H JS formatting reacting to `ShellState.onUse24HourChanged`.
+- **Dynamic GTK/Qt/Spotifast Sync (`rust/src/tools/apply_system_theme.rs`)**: Generates `~/.config/gtk-{3.0,4.0}/gtk.css`, `~/.config/qt{5,6}ct/colors/Antigravity.conf` (using **`breeze-dark`**, never unverified `Papirus-Dark`), Kvantum colors, and optional Spotifast theme (`binary_exists("spotifast")`).
+- **Critical `IconImageProvider` Rule (`panels/Omnibar.qml`)**: Keep `asynchronous: false` on all `Quickshell.iconPath(...)` `Image` items — `libKF6IconThemes` (`KIconLoader`) is not thread-safe and segfaults Quickshell when called concurrently from `QQuickPixmapReader` worker threads.
+- **PipeWire & `AudioService.qml`**: Launch `pactl subscribe` via `setpriv --pdeathsig TERM pactl subscribe` (+ `Component.onDestruction`) so Quickshell reloads/crashes never leave orphaned clients; keep `default.clock.min-quantum = 512` in `~/.config/pipewire/pipewire.conf.d/10-quantum.conf`.
 
 ---
 

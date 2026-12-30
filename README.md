@@ -42,10 +42,15 @@ A high-performance, modern desktop shell built with **[Quickshell](https://quick
     - **Grayscale**: High-contrast monochromatic black & white.
 - **🎛 Control Center, File Manager & Overlays**:
   - **Native QML + Rust File Manager (`Super + E`)**: Left-side slide-in drawer (`bin/file_manager` in `agy-tools`) with List/Grid switch, bookmarks, live filter, inline QuickLook side-by-side preview (images, code/text, folders), safe trash/rename/mkdir/copy/cut/paste, **Set as Wallpaper**, **Open in Kitty**, and **full Git telemetry** (branch, ahead/behind, repo-wide & per-file `+added/-deleted` diff line counts, staged/modified/untracked badges, last commit, and inline `git diff` viewer).
-  - **Quick Shell / Quake Drawer (`ipc call quake toggle`)**: Slide-down terminal overlay with persistent `cwd` (supports chained `cd && ...`), command history, exit code & duration pill, copy/clear/cancel, and Hyprland blur.
+  - **Quick Shell / Quake Drawer (`Super + Shift + \`` / `ipc call quake toggle`)**: Slide-down terminal overlay with persistent `cwd` (supports chained `cd && ...`), command history, exit code & duration pill, copy/clear/cancel, and Hyprland blur.
+  - **GNOME-Style Capture & Screen Record Toolbar (`PrintScreen`)**: Floating 2-tier card with **Selection / Window / Screen / OCR**, **Screenshot / Record (`wf-recorder`) / OCR** switcher, delay (`0s/3s/5s`), audio (`Mute/Sys/Mic`), circular shutter/stop button, TopBar `REC` timer pill, and post-capture toast with **`swappy`** / `satty` annotation edit.
+  - **Live Hyprland Layout & Compositor Tuner (`Super + Shift + T`)**: Right-side floating inspector with live mini-desktop preview, 4 presets (`Clean`, `Bento`, `Sharp`, `Dreamy`), sliders for gaps/rounding/border/opacity/blur/shadow, Revert, and persistent Save to `~/.config/hypr/antigravity-tuner.lua`.
+  - **In-Shell Wallhaven Browser**: Live SFW 1080p+ search, sort (`Top/Hot/Latest/Random`), category filters, pagination, and 1-click download & apply straight into `~/Pictures/Wallpapers`.
+  - **Depth Clock**: 3-layer wallpaper sandwich (**Wallpaper → 12H/24H Editorial Clock → Cached Subject Cutout**) powered by **`rembg` (`isnet-general-use`)** in an isolated Python 3.12 `uv` venv (`~/.local/share/quickshell/depth-venv`), with instant fallback silhouette matte and zero idle CPU.
+  - **Dynamic System-Wide Theming (GTK3/4, Qt5/6, Spotifast, Hyprlock)**: `agy-tools apply_system_theme` syncs libadwaita `gtk.css`, `qt6ct`/`qt5ct` (`breeze-dark`) & Kvantum palettes, optional **Spotifast** themes (`spotifast reload-themes`), and **From Art** / **Art WP** media-art theme & wallpaper overrides (taking priority over Gradient mode).
   - **System Monitor (`Super + Shift + M`)**: Curved-arc monitor with live graphs for **CPU**, **RAM**, **SWAP**, **NET**, and **`GPU0`** (Intel/AMD frequency & utilization), plus `/proc` process inspector.
   - **Native Rust Microsoft Teams Client**: Replaces WhatsApp/OpenWA with a `teams_client` Rust backend, `TeamsPill`, and `TeamsPanel` featuring CDP token renewal and threaded chat replies.
-  - **Shortcut-Only Radial Pie Menu (`Super + G`)**: 8-slice quick wheel focused strictly on keyboard-shortcut panels (`DISPLAY`, `TASKS`, `WORKFLOWS`, `CLIPBOARD`, `SHORTCUTS`, `WINDOWS`, `SHELL`, `WALLPAPER`).
+  - **Shortcut-Only Radial Pie Menu (`Super + G`)**: 9-slice quick wheel focused strictly on keyboard-shortcut panels (`DISPLAY`, `TASKS`, `WORKFLOWS`, `CLIPBOARD`, `SHORTCUTS`, `WINDOWS`, `SHELL`, `WALLPAPER`, `TUNER`).
   - **Control Center (Slide-in from Right)**: Connectivity, audio/brightness sliders, power profiles, theme/font/surface switchers, and grouped/collapsible notifications with mute & actions.
 - **🎨 4 Surface Modes & Material 3 Expressive**:
   - Switch live between **Flat**, **Plastic**, **Glass** (Snell refraction + dispersion + adaptive light-backdrop contrast), and **Material** (M3 tonal container ladder + Pixel scalloped `MaterialShape` silhouettes in clock, timer, toggles, and headers).
@@ -239,7 +244,10 @@ quickshell log -c antigravity -t 30
 | `Super + Tab` | **Window Switcher** | Alt-Tab style visual switcher across workspaces |
 | `Super + Escape` / `Super + X` | **Session Menu** | Lock, Logout, Suspend, Reboot, or Shutdown dialog |
 | `Super + E` | **File Manager Drawer** | Native QML + Rust left-side explorer with List/Grid switch, QuickLook preview & full Git diff telemetry |
-| `Super + G` | **Radial Pie Menu** | 8-slice wheel for shortcut-only panels (`Display`, `Tasks`, `Workflows`, `Clipboard`, `Shortcuts`, `Windows`, `Shell`, `Wallpaper`) |
+| `Super + G` | **Radial Pie Menu** | 9-slice wheel for shortcut-only panels (`Display`, `Tasks`, `Workflows`, `Clipboard`, `Shortcuts`, `Windows`, `Shell`, `Wallpaper`, `Tuner`) |
+| `Super + Shift + \`` | **Quick Shell Drawer** | Drop-down terminal overlay with persistent `cwd` & command history |
+| `Super + Shift + T` | **Compositor Tuner** | Live Hyprland gaps, rounding, opacity, blur & shadow inspector drawer |
+| `PrintScreen` | **Capture & Record** | GNOME-style toolbar for Region/Window/Screen screenshots, OCR & `wf-recorder` video |
 | `Super + Shift + D` | **Display Studio** | Multi-monitor layout, resolution, refresh rate & scaling dialog |
 | `Super + Shift + F` | **Workflows Studio** | Build and run multi-step automated workflows |
 | `Super + R` | **Task Runner** | Execute saved developer commands and scripts |
@@ -263,7 +271,12 @@ qs -c antigravity ipc call clipboard toggle         # Clipboard History
 qs -c antigravity ipc call session toggle           # Power / Session Menu
 qs -c antigravity ipc call systemMonitor toggle     # System Monitor (CPU/RAM/SWAP/NET/GPU0)
 qs -c antigravity ipc call fileManager toggle       # Native File Manager Drawer (Super + E)
-qs -c antigravity ipc call quake toggle             # Quick Shell / Quake Drop-Down Drawer
+qs -c antigravity ipc call quake toggle             # Quick Shell / Quake Drop-Down Drawer (Super + Shift + `)
+qs -c antigravity ipc call capture toggle           # GNOME-Style Capture & Record Toolbar (PrintScreen)
+qs -c antigravity ipc call tuner toggle             # Live Hyprland Compositor Tuner (Super + Shift + T)
+qs -c antigravity ipc call tuner preset bento       # Apply tuner preset: clean | bento | sharp | dreamy
+qs -c antigravity ipc call wallhaven toggle         # In-Shell Wallhaven Wallpaper Browser
+qs -c antigravity ipc call depthClock toggle        # Depth-Layered Clock Behind Wallpaper Subject
 qs -c antigravity ipc call focus toggle             # Focus / Pomodoro Timer Widget
 qs -c antigravity ipc call focus start 25           # Start 25m Focus session (Auto-DND)
 qs -c antigravity ipc call visualizer toggle        # Bottom Audio Edge Glow Shader
@@ -318,7 +331,10 @@ custom_quickshell/
 │   ├── DockerManager.qml             # Docker container manager & log viewer
 │   ├── SystemMonitor.qml             # Live resource monitor & process killer
 │   ├── WhatsAppPanel.qml             # WhatsApp session manager & QR viewer
-│   ├── RadialPieMenu.qml             # Gesture-driven radial launcher
+│   ├── CaptureToolbar.qml            # GNOME-style screenshot, OCR & wf-recorder toolbar
+│   ├── HyprlandTuner.qml             # Live Hyprland layout & compositor inspector
+│   ├── WallhavenBrowser.qml          # In-shell Wallhaven wallpaper browser
+│   ├── RadialPieMenu.qml             # 9-slice gesture-driven radial launcher
 │   └── SessionDialog.qml             # Power, lock, and session modal
 ├── bin/                              # Unified binary dispatchers (auto-executes Rust with Python fallback)
 │   ├── agy-tools                     # Multi-call binary CLI dispatcher
