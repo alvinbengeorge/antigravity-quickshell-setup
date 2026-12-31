@@ -224,7 +224,7 @@ PanelWindow {
                     { id: "wp",       label: "Wallpaper & Theme",      icon: "palette",       badge: "" },
                     { id: "wallhaven",label: "Wallhaven Browser",      icon: "globe",         badge: "" },
                     { id: "depthClk", label: "Depth Clock",            icon: "clock",         badge: WallpaperService.depthClockEnabled ? "ON" : "OFF" },
-                    { id: "fm",       label: "File Manager",           icon: "folder",        badge: "" },
+                    { id: "fm",       label: "Files (Nautilus)",       icon: "folder",        badge: "" },
                     { id: "capture",  label: "Capture & Record",       icon: "image",         badge: CaptureService.isRecording ? "REC" : "" },
                     { id: "tuner",    label: "Compositor Tuner",       icon: "sliders",       badge: "" },
                     { id: "quake",    label: "Quick Shell Drawer",     icon: "terminal",      badge: "" },
@@ -291,7 +291,7 @@ PanelWindow {
                                 WallpaperService.toggleDepthClock();
                             } else if (modelData.id === "fm") {
                                 ShellState.closeDesktopMenu();
-                                ShellState.toggleFileManager();
+                                Quickshell.execDetached(["nautilus"]);
                             } else if (modelData.id === "capture") {
                                 ShellState.closeDesktopMenu();
                                 ShellState.toggleCaptureToolbar();

@@ -72,7 +72,6 @@ ShellRoot {
     WorkspacePreview {}
     RadialPieMenu {}
     QuakeDrawer {}
-    FileManager {}
     CaptureToolbar {}
     HyprlandTuner {}
     WallhavenBrowser {}

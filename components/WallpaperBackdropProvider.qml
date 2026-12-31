@@ -112,6 +112,41 @@ Item {
             cache: !WallpaperService.showingMediaArt
             smooth: true
 
+            readonly property real imgAspect: (status === Image.Ready && implicitHeight > 0)
+                ? (implicitWidth / implicitHeight)
+                : (16.0 / 9.0)
+            readonly property real scrAspect: height > 0 ? (width / height) : (16.0 / 9.0)
+            readonly property bool needsFeather: WallpaperService.fitMode === "fit"
+                && !WallpaperService.showingGradient
+                && WallpaperService.currentWallpaper.length > 0
+                && Math.abs(imgAspect - scrAspect) > 0.20
+
+            layer.enabled: needsFeather
+            layer.effect: OpacityMask {
+                maskSource: Rectangle {
+                    width: wpBackdropImage.width
+                    height: wpBackdropImage.height
+                    color: "transparent"
+
+                    readonly property real fittedW: Math.min(wpBackdropImage.width, wpBackdropImage.height * wpBackdropImage.imgAspect)
+                    readonly property real leftFrac: Math.max(0.0, (width - fittedW) * 0.5 / Math.max(1, width))
+                    readonly property real featherFrac: Math.min(0.14, (fittedW * 0.14) / Math.max(1, width))
+
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: Math.max(0.001, parent.parent.leftFrac); color: "transparent" }
+                            GradientStop { position: Math.min(0.49, parent.parent.leftFrac + parent.parent.featherFrac); color: "#FFFFFF" }
+                            GradientStop { position: Math.max(0.51, 1.0 - parent.parent.leftFrac - parent.parent.featherFrac); color: "#FFFFFF" }
+                            GradientStop { position: Math.min(0.999, 1.0 - parent.parent.leftFrac); color: "transparent" }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
+                }
+            }
+
             Behavior on scale {
                 NumberAnimation { duration: 450; easing.type: Easing.OutCubic }
             }

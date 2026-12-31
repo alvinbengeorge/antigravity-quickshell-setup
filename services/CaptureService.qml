@@ -369,10 +369,7 @@ Singleton {
 
     function openLastFolder() {
         const dir = root.lastCaptureType === "video" ? root.recsDir : root.shotsDir;
-        Quickshell.execDetached(["bash", "-c", "mkdir -p \"$1\"", "_", dir]);
-        FileManagerService.navigate(dir);
-        ShellState.closeAll();
-        ShellState.fileManagerOpen = true;
+        Quickshell.execDetached(["bash", "-c", "mkdir -p \"$1\" && exec nautilus \"$1\"", "_", dir]);
         root.showToast = false;
     }
 }

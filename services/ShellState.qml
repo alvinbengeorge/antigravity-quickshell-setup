@@ -22,7 +22,6 @@ Singleton {
     property bool dockerOpen: false
     property bool runnerOpen: false
     property bool quakeOpen: false
-    property bool fileManagerOpen: false
     property bool captureToolbarOpen: false
     property bool hyprTunerOpen: false
     property bool wallhavenOpen: false
@@ -506,7 +505,6 @@ Singleton {
             root.wallpaperThemeDialogOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
-        root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
         root.hyprTunerOpen = false;
         root.wallhavenOpen = false;
@@ -543,7 +541,6 @@ Singleton {
             root.dockerOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
-        root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
         root.hyprTunerOpen = false;
         root.wallhavenOpen = false;
@@ -574,7 +571,6 @@ Singleton {
         root.dockerOpen = false;
         root.runnerOpen = false;
         root.quakeOpen = false;
-        root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
         root.hyprTunerOpen = false;
         root.wallhavenOpen = false;
@@ -597,12 +593,6 @@ Singleton {
         const next = !root.quakeOpen;
         if (next) root.closeAll();
         root.quakeOpen = next;
-    }
-
-    function toggleFileManager() {
-        const next = !root.fileManagerOpen;
-        if (next) root.closeAll();
-        root.fileManagerOpen = next;
     }
 
     function toggleCaptureToolbar() {
@@ -648,7 +638,6 @@ Singleton {
             root.dockerOpen = false;
             root.runnerOpen = false;
         root.quakeOpen = false;
-        root.fileManagerOpen = false;
         root.captureToolbarOpen = false;
         root.hyprTunerOpen = false;
         root.wallhavenOpen = false;
@@ -872,14 +861,6 @@ Singleton {
         function toggle(): void { root.toggleQuake(); }
         function show(): void { root.closeAll(); root.quakeOpen = true; }
         function hide(): void { root.quakeOpen = false; }
-    }
-
-    IpcHandler {
-        target: "fileManager"
-        function toggle(): void { root.toggleFileManager(); }
-        function show(): void { root.closeAll(); root.fileManagerOpen = true; }
-        function hide(): void { root.fileManagerOpen = false; }
-        function open(dir: string): void { root.closeAll(); FileManagerService.navigate(dir); root.fileManagerOpen = true; }
     }
 
     IpcHandler {
