@@ -1,4 +1,5 @@
 import QtQuick
+import Qt5Compat.GraphicalEffects
 import "../theme"
 import "../services"
 
@@ -58,6 +59,44 @@ Item {
                 color: Theme.accentSky
                 opacity: 0.12
                 Behavior on color { ColorAnimation { duration: 1200 } }
+            }
+        }
+
+        // Blurred ambient fill behind Fit-mode square/portrait covers so side Glass widgets refract album colors
+        Item {
+            anchors.fill: parent
+            readonly property real imgAspect: (wpBackdropImage.status === Image.Ready && wpBackdropImage.implicitHeight > 0)
+                ? (wpBackdropImage.implicitWidth / wpBackdropImage.implicitHeight)
+                : (16.0 / 9.0)
+            readonly property real scrAspect: height > 0 ? (width / height) : (16.0 / 9.0)
+            visible: WallpaperService.fitMode === "fit"
+                && !WallpaperService.showingGradient
+                && WallpaperService.currentWallpaper.length > 0
+                && Math.abs(imgAspect - scrAspect) > 0.20
+
+            Image {
+                id: wpAmbSrc
+                anchors.fill: parent
+                source: WallpaperService.currentWallpaper ? ("file://" + WallpaperService.currentWallpaper) : ""
+                fillMode: Image.PreserveAspectCrop
+                sourceSize: Qt.size(192, 108)
+                autoTransform: true
+                smooth: true
+                asynchronous: false
+                cache: !WallpaperService.showingMediaArt
+                visible: false
+            }
+
+            FastBlur {
+                anchors.fill: parent
+                source: wpAmbSrc
+                radius: 40
+                transparentBorder: false
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.rgba(0, 0, 0, 0.24)
             }
         }
 

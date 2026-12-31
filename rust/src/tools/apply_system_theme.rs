@@ -1667,7 +1667,6 @@ pub fn run_mode(args: &[String], default_mode: &str) {
             "--hyprlock-only" | "--hyprlock" => mode = "hyprlock",
             "--zed-only" | "--zed" => mode = "zed",
             "--hyprland-only" | "--hyprland" => mode = "hyprland",
-            "--teams-only" | "--teams" => mode = "teams",
             "--spotifast-only" | "--spotifast" => mode = "spotifast",
             "--gtk-qt-only" | "--gtk-qt" => mode = "gtkqt",
             s if !s.starts_with('-') && key_arg.is_none() => key_arg = Some(s),
@@ -1683,7 +1682,6 @@ pub fn run_mode(args: &[String], default_mode: &str) {
         "hyprlock" => apply_hyprlock(&theme_key, &palette),
         "zed" => apply_zed(&palette),
         "hyprland" => apply_hyprland(&palette, &mut children),
-        "teams" => apply_teams(&theme_key, &palette),
         "spotifast" => apply_spotifast(&palette, &mut children),
         "gtkqt" => {
             apply_gtk_and_portals(&palette, &mut children);
@@ -1695,7 +1693,6 @@ pub fn run_mode(args: &[String], default_mode: &str) {
             apply_hyprlock(&theme_key, &palette);
             apply_hyprland(&palette, &mut children);
             apply_zed(&palette);
-            apply_teams(&theme_key, &palette);
             apply_spotifast(&palette, &mut children);
         }
     }

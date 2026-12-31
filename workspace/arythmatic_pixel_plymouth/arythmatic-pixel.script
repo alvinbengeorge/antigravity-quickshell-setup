@@ -1,0 +1,212 @@
+# Plymouth Theme: Arythmatic Pixel
+# Pure OLED black (#000000), Arythmatic emblem ONLY, Pixel Material You spring pop-in,
+# morphing scalloped halo, and razor-thin rounded capsule progress bar.
+
+# ── Pure OLED Black Background ───────────────────────────────────────────────
+Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
+Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+cx = screen_w / 2;
+cy = screen_h / 2 - 22;
+
+# ── Preload Lightweight Assets ───────────────────────────────────────────────
+logo_amber_img = Image("logo_amber.png");
+logo_white_img = Image("logo_white.png");
+
+halo_frames = [];
+halo_count = 12;
+for (i = 0; i < halo_count; i++) {
+    if (i < 10)
+        halo_frames[i] = Image("halo-0" + i + ".png");
+    else
+        halo_frames[i] = Image("halo-" + i + ".png");
+}
+
+glow_frames = [];
+glow_count = 24;
+for (i = 0; i < glow_count; i++) {
+    if (i < 10)
+        glow_frames[i] = Image("glow-0" + i + ".png").Scale(screen_w, screen_h);
+    else
+        glow_frames[i] = Image("glow-" + i + ".png").Scale(screen_w, screen_h);
+}
+
+glow_sprite = Sprite();
+glow_sprite.SetPosition(0, 0, 1);
+glow_sprite.SetOpacity(0);
+
+bar_track_img = Image("bar_track.png");
+bar_fill_img = Image("bar_fill.png");
+bar_glider_img = Image("bar_glider.png");
+dot_img = Image("dot.png");
+
+# ── Sprites ──────────────────────────────────────────────────────────────────
+halo_sprite = Sprite();
+halo_sprite.SetZ(5);
+halo_sprite.SetOpacity(0);
+
+logo_amber_sprite = Sprite();
+logo_amber_sprite.SetImage(logo_amber_img);
+logo_amber_sprite.SetZ(10);
+logo_amber_sprite.SetOpacity(0);
+
+logo_white_sprite = Sprite();
+logo_white_sprite.SetImage(logo_white_img);
+logo_white_sprite.SetZ(11);
+logo_white_sprite.SetOpacity(0);
+
+bar_track_sprite = Sprite(bar_track_img);
+bar_track_sprite.SetZ(8);
+bar_track_sprite.SetOpacity(0);
+bar_x = (screen_w - bar_track_img.GetWidth()) / 2;
+bar_y = cy + 122;
+bar_track_sprite.SetPosition(bar_x, bar_y, 8);
+
+bar_glider_sprite = Sprite(bar_glider_img);
+bar_glider_sprite.SetZ(9);
+bar_glider_sprite.SetOpacity(0);
+
+bar_fill_sprite = Sprite();
+bar_fill_sprite.SetZ(9);
+bar_fill_sprite.SetOpacity(0);
+
+# ── Animation State ──────────────────────────────────────────────────────────
+tick = 0;
+fps = 50.0;
+using_progress = 0;
+boot_progress = 0.0;
+pw_mode = 0;
+pw_dots = [];
+
+fun refresh_callback() {
+    tick++;
+    t = tick / fps;
+
+    # Phase 1 (0.0 -> 0.9s): Pixel damped-spring overshoot entrance
+    if (t < 0.9) {
+        spring = 1.0 - Math.Exp(-6.5 * t) * Math.Cos(11.5 * t);
+        if (spring < 0.06) spring = 0.06;
+        l_scale = spring;
+        h_scale = spring;
+        alpha = t / 0.18;
+        if (alpha > 1.0) alpha = 1.0;
+        white_mix = 1.0 - (t / 0.55);
+        if (white_mix < 0.0) white_mix = 0.0;
+    } else {
+        bt = t - 0.9;
+        l_scale = 1.0 + 0.018 * Math.Sin(bt * 2.4);
+        h_scale = 1.0 + 0.048 * Math.Sin(bt * 1.9);
+        alpha = 1.0;
+        white_mix = 0.0;
+    }
+
+    # Update Pixel/Gemini upward-pulsing edge glow (bottom -> sides -> top)
+    gi = Math.Int(tick / 4) % glow_count;
+    glow_sprite.SetImage(glow_frames[gi]);
+    if (t < 0.30) {
+        g_alpha = t / 0.30;
+    } else {
+        g_alpha = 0.96;
+    }
+    glow_sprite.SetOpacity(g_alpha);
+
+    # Update morphing Material You halo (slow organic cycle)
+    hi = Math.Int(tick / 8) % halo_count;
+    h_base = halo_frames[hi];
+    hw = Math.Int(h_base.GetWidth() * h_scale);
+    hh = Math.Int(h_base.GetHeight() * h_scale);
+    if (hw < 4) hw = 4;
+    if (hh < 4) hh = 4;
+    halo_sprite.SetImage(h_base.Scale(hw, hh));
+    halo_sprite.SetPosition(cx - hw / 2, cy - hh / 2, 5);
+    halo_sprite.SetOpacity(alpha * 0.92);
+
+    # Update Arythmatic emblem (white flash -> iconic amber)
+    lw = Math.Int(logo_amber_img.GetWidth() * l_scale);
+    lh = Math.Int(logo_amber_img.GetHeight() * l_scale);
+    if (lw < 4) lw = 4;
+    if (lh < 4) lh = 4;
+    lx = cx - lw / 2;
+    ly = cy - lh / 2;
+
+    logo_amber_sprite.SetImage(logo_amber_img.Scale(lw, lh));
+    logo_amber_sprite.SetPosition(lx, ly, 10);
+    logo_amber_sprite.SetOpacity(alpha * (1.0 - white_mix));
+
+    if (white_mix > 0.01) {
+        logo_white_sprite.SetImage(logo_white_img.Scale(lw, lh));
+        logo_white_sprite.SetPosition(lx, ly, 11);
+        logo_white_sprite.SetOpacity(alpha * white_mix);
+    } else {
+        logo_white_sprite.SetOpacity(0);
+    }
+
+    # Fade in capsule bar after pop-in settles
+    bar_alpha = (t - 0.35) / 0.30;
+    if (bar_alpha < 0.0) bar_alpha = 0.0;
+    if (bar_alpha > 1.0) bar_alpha = 1.0;
+    if (pw_mode == 1) bar_alpha = 0.0;
+
+    bar_track_sprite.SetOpacity(bar_alpha);
+
+    if (using_progress == 1 && boot_progress > 0.02) {
+        bar_glider_sprite.SetOpacity(0);
+        fw = Math.Int(bar_fill_img.GetWidth() * boot_progress);
+        if (fw < 6) fw = 6;
+        bar_fill_sprite.SetImage(bar_fill_img.Scale(fw, bar_fill_img.GetHeight()));
+        bar_fill_sprite.SetPosition(bar_x, bar_y, 9);
+        bar_fill_sprite.SetOpacity(bar_alpha);
+    } else {
+        bar_fill_sprite.SetOpacity(0);
+        phase = (Math.Sin(t * 2.6 - 1.570796) + 1.0) * 0.5;
+        gx = bar_x + Math.Int(phase * (bar_track_img.GetWidth() - bar_glider_img.GetWidth()));
+        bar_glider_sprite.SetPosition(gx, bar_y, 9);
+        bar_glider_sprite.SetOpacity(bar_alpha);
+    }
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# ── Boot Progress Hook ───────────────────────────────────────────────────────
+fun progress_callback(duration, progress) {
+    if (progress > 0.03 && progress <= 1.0) {
+        using_progress = 1;
+        boot_progress = progress;
+    }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+# ── Minimal LUKS Password Prompt (Dots Only) ─────────────────────────────────
+fun display_normal_callback() {
+    pw_mode = 0;
+    for (i = 0; pw_dots[i]; i++) {
+        pw_dots[i].SetOpacity(0);
+    }
+}
+
+fun display_password_callback(prompt, bullets) {
+    pw_mode = 1;
+    max_b = bullets;
+    if (max_b > 24) max_b = 24;
+    spacing = 20;
+    total_w = (max_b - 1) * spacing;
+    start_x = cx - total_w / 2 - dot_img.GetWidth() / 2;
+
+    for (i = 0; i < max_b; i++) {
+        if (!pw_dots[i]) {
+            pw_dots[i] = Sprite(dot_img);
+            pw_dots[i].SetZ(15);
+        }
+        pw_dots[i].SetPosition(start_x + i * spacing, bar_y - 4, 15);
+        pw_dots[i].SetOpacity(1);
+    }
+    for (i = max_b; pw_dots[i]; i++) {
+        pw_dots[i].SetOpacity(0);
+    }
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);

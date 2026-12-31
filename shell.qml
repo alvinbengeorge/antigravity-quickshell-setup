@@ -67,7 +67,6 @@ ShellRoot {
     WindowSwitcher {}
     NotificationToasts {}
     DesktopContextMenu {}
-    TeamsPanel {}
     SystemMonitor {}
     MediaDropdown {}
     WorkspacePreview {}

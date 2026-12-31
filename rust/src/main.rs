@@ -26,7 +26,6 @@ AVAILABLE SUBCOMMANDS:
     tuned, tuned_manager       TuneD active profile and switcher
     tasks, task_runner         Developer persistent task manager and executor
     agy, antigravity_status    Antigravity agent & brain status and quota cache
-    teams, teams_client        Microsoft Teams status, chats, messages, and replies
     github, github-prs         GitHub open pull requests and CI status
     jira, jira-tasks           Jira assigned issues, status categories, and counts
     file_search, files         Ultra-fast native multi-threaded file search engine
@@ -101,10 +100,6 @@ fn main() {
         }
         "antigravity_status" | "get_antigravity_status" => {
             tools::antigravity_status::run(&raw_args[1..]);
-            return;
-        }
-        "teams_client" => {
-            tools::teams_client::run(&raw_args[1..]);
             return;
         }
         "github_prs" | "get_github_prs" => {
@@ -201,9 +196,6 @@ fn main() {
         }
         "agy" | "antigravity_status" | "antigravity-status" | "status" => {
             tools::antigravity_status::run(rest);
-        }
-        "teams" | "teams_client" | "teams-client" => {
-            tools::teams_client::run(rest);
         }
         "github" | "github-prs" | "github_prs" | "prs" => {
             tools::github_prs::run(rest);

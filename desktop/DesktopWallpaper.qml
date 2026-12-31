@@ -1,4 +1,5 @@
 import QtQuick
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -101,12 +102,98 @@ PanelWindow {
         }
     }
 
+    // Ambient Mirror-Fill Backdrop (auto-active only in Fit mode when aspect ratio differs from screen, e.g. 1:1 album covers)
+    Item {
+        id: ambientFillLayer
+        anchors.fill: parent
+        z: 0
+        readonly property real imgAspect: (ambientSrc.status === Image.Ready && ambientSrc.implicitHeight > 0)
+            ? (ambientSrc.implicitWidth / ambientSrc.implicitHeight)
+            : (16.0 / 9.0)
+        readonly property real scrAspect: height > 0 ? (width / height) : (16.0 / 9.0)
+        readonly property bool isActive: WallpaperService.fitMode === "fit"
+            && !WallpaperService.showingGradient
+            && WallpaperService.currentWallpaper.length > 0
+            && Math.abs(imgAspect - scrAspect) > 0.20
+
+        visible: isActive && !ShellState.liteMode
+        scale: root.parallaxActive ? 1.08 : 1.0
+        Behavior on scale { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
+
+        transform: Translate {
+            x: -WallpaperService.animParallaxX * 24
+            y: -WallpaperService.animParallaxY * 14
+        }
+
+        Image {
+            id: ambientSrc
+            anchors.fill: parent
+            source: WallpaperService.currentWallpaper ? ("file://" + WallpaperService.currentWallpaper) : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(256, 144)
+            autoTransform: true
+            smooth: true
+            asynchronous: true
+            cache: !WallpaperService.showingMediaArt
+            visible: false
+        }
+
+        HueSaturation {
+            id: ambientSat
+            anchors.fill: parent
+            source: ambientSrc
+            saturation: 0.24
+            visible: false
+        }
+
+        FastBlur {
+            anchors.fill: parent
+            source: ambientSat
+            radius: 48
+            transparentBorder: false
+        }
+
+        // Subtle dark scrim so the sharp centered cover pops cleanly without muddy banding
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.26)
+        }
+    }
+
     // Image Cross-Fading Layers (Mid-Ground Parallax Layer: 1.0x + 3D Tilt)
     Item {
         id: crossFadeLayer
         anchors.fill: parent
+        z: 1
         visible: !WallpaperService.showingGradient && WallpaperService.currentWallpaper.length > 0
         scale: root.parallaxActive ? 1.08 : 1.0
+
+        // Soft horizontal edge feathering when ambient fill is active (melts square cover edges into the blur)
+        layer.enabled: ambientFillLayer.isActive && !ShellState.liteMode
+        layer.effect: OpacityMask {
+            maskSource: Rectangle {
+                width: crossFadeLayer.width
+                height: crossFadeLayer.height
+                color: "transparent"
+
+                readonly property real fittedW: Math.min(crossFadeLayer.width, crossFadeLayer.height * ambientFillLayer.imgAspect)
+                readonly property real leftFrac: Math.max(0.0, (width - fittedW) * 0.5 / Math.max(1, width))
+                readonly property real featherFrac: Math.min(0.14, (fittedW * 0.14) / Math.max(1, width))
+
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: Math.max(0.001, parent.parent.leftFrac); color: "transparent" }
+                        GradientStop { position: Math.min(0.49, parent.parent.leftFrac + parent.parent.featherFrac); color: "#FFFFFF" }
+                        GradientStop { position: Math.max(0.51, 1.0 - parent.parent.leftFrac - parent.parent.featherFrac); color: "#FFFFFF" }
+                        GradientStop { position: Math.min(0.999, 1.0 - parent.parent.leftFrac); color: "transparent" }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
+            }
+        }
 
         Behavior on scale {
             NumberAnimation { duration: 450; easing.type: Easing.OutCubic }

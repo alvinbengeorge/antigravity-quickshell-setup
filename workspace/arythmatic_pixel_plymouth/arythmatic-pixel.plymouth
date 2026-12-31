@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Arythmatic Pixel
+Description=Minimal OLED black Material You spring boot theme with Arythmatic emblem only
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/arythmatic-pixel
+ScriptFile=/usr/share/plymouth/themes/arythmatic-pixel/arythmatic-pixel.script

@@ -49,7 +49,6 @@ A high-performance, modern desktop shell built with **[Quickshell](https://quick
   - **Depth Clock**: 3-layer wallpaper sandwich (**Wallpaper → 12H/24H Editorial Clock → Cached Subject Cutout**) powered by **`rembg` (`isnet-general-use`)** in an isolated Python 3.12 `uv` venv (`~/.local/share/quickshell/depth-venv`), with instant fallback silhouette matte and zero idle CPU.
   - **Dynamic System-Wide Theming (GTK3/4, Qt5/6, Spotifast, Hyprlock)**: `agy-tools apply_system_theme` syncs libadwaita `gtk.css`, `qt6ct`/`qt5ct` (`breeze-dark`) & Kvantum palettes, optional **Spotifast** themes (`spotifast reload-themes`), and **From Art** / **Art WP** media-art theme & wallpaper overrides (taking priority over Gradient mode).
   - **System Monitor (`Super + Shift + M`)**: Curved-arc monitor with live graphs for **CPU**, **RAM**, **SWAP**, **NET**, and **`GPU0`** (Intel/AMD frequency & utilization), plus `/proc` process inspector.
-  - **Native Rust Microsoft Teams Client**: Replaces WhatsApp/OpenWA with a `teams_client` Rust backend, `TeamsPill`, and `TeamsPanel` featuring CDP token renewal and threaded chat replies.
   - **Shortcut-Only Radial Pie Menu (`Super + G`)**: 9-slice quick wheel focused strictly on keyboard-shortcut panels (`DISPLAY`, `TASKS`, `WORKFLOWS`, `CLIPBOARD`, `SHORTCUTS`, `WINDOWS`, `SHELL`, `WALLPAPER`, `TUNER`).
   - **Control Center (Slide-in from Right)**: Connectivity, audio/brightness sliders, power profiles, theme/font/surface switchers, and grouped/collapsible notifications with mute & actions.
 - **🎨 4 Surface Modes & Material 3 Expressive**:
@@ -280,7 +279,6 @@ qs -c antigravity ipc call depthClock toggle        # Depth-Layered Clock Behind
 qs -c antigravity ipc call focus toggle             # Focus / Pomodoro Timer Widget
 qs -c antigravity ipc call focus start 25           # Start 25m Focus session (Auto-DND)
 qs -c antigravity ipc call visualizer toggle        # Bottom Audio Edge Glow Shader
-qs -c antigravity ipc call teams toggle             # Native Microsoft Teams Panel
 qs -c antigravity ipc call habits toggle            # Daily Habits Desktop Widget
 qs -c antigravity ipc call hackerNews toggle        # Hacker News Desktop Widget
 qs -c antigravity ipc call glass style material     # Switch mode: plastic | appleGlass | material

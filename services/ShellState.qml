@@ -28,7 +28,6 @@ Singleton {
     property bool wallhavenOpen: false
     property bool workflowsOpen: false
     property bool windowSwitcherOpen: false
-    property bool teamsOpen: false
     property bool pieMenuOpen: false
     property int pieInitialSlice: -1
     property bool systemMonitorOpen: false
@@ -549,28 +548,7 @@ Singleton {
         root.hyprTunerOpen = false;
         root.wallhavenOpen = false;
         root.workflowsOpen = false;
-            root.teamsOpen = false;
             WindowService.refresh();
-        }
-    }
-
-    function toggleTeams() {
-        root.teamsOpen = !root.teamsOpen;
-        if (root.teamsOpen) {
-            root.antigravityPanelOpen = false;
-            root.sessionDialogOpen = false;
-            root.controlCenterOpen = false;
-            root.launcherOpen = false;
-            root.clipboardOpen = false;
-            root.wallpaperThemeDialogOpen = false;
-            root.dockerOpen = false;
-            root.runnerOpen = false;
-        root.quakeOpen = false;
-        root.fileManagerOpen = false;
-            root.workflowsOpen = false;
-            root.windowSwitcherOpen = false;
-            root.systemMonitorOpen = false;
-            TeamsService.refresh();
         }
     }
 
@@ -602,7 +580,6 @@ Singleton {
         root.wallhavenOpen = false;
         root.workflowsOpen = false;
         root.windowSwitcherOpen = false;
-        root.teamsOpen = false;
         root.systemMonitorOpen = false;
         root.mediaCardOpen = false;
         root.pieMenuOpen = false;
@@ -677,7 +654,6 @@ Singleton {
         root.wallhavenOpen = false;
         root.workflowsOpen = false;
             root.windowSwitcherOpen = false;
-            root.teamsOpen = false;
             root.systemMonitorOpen = false;
             root.mediaCardOpen = false;
         }
@@ -1049,16 +1025,6 @@ Singleton {
         function toggle(): void { root.toggleDocker(); }
         function show(): void { root.closeAll(); root.dockerOpen = true; }
         function hide(): void { root.dockerOpen = false; }
-    }
-
-    IpcHandler {
-        target: "teams"
-        function toggle(): void { root.toggleTeams(); }
-        function show(): void { root.closeAll(); root.teamsOpen = true; }
-        function hide(): void { root.teamsOpen = false; }
-        function refresh(): void { TeamsService.refresh(); }
-        function renew(): void { TeamsService.renewSession(false); }
-        function auth(): void { TeamsService.renewSession(true); }
     }
 
     IpcHandler {

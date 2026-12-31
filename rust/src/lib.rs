@@ -19,7 +19,6 @@ pub mod tools {
     pub mod save_display_layout;
     pub mod system_monitor;
     pub mod task_runner;
-    pub mod teams_client;
     pub mod tuned_manager;
     pub mod wallpaper_helper;
     pub mod window_switcher;
